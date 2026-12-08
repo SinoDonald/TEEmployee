@@ -370,3 +370,6 @@ TestEnv/.runtime/
 TestEnv/node_modules/
 TestEnv/test-results/
 TestEnv/playwright-report/
+
+# Claude desktop app: files sent in chat are auto-saved here (screenshots, copies)
+/Claude outputs/

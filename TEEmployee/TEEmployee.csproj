@@ -186,6 +186,7 @@
     <Compile Include="Controllers\IssueController.cs" />
     <Compile Include="Controllers\IssueV2Controller.cs" />
     <Compile Include="Controllers\KpiController.cs" />
+    <Compile Include="Controllers\MeetingController.cs" />
     <Compile Include="Controllers\ProfessionController.cs" />
     <Compile Include="Controllers\PromotionController.cs" />
     <Compile Include="Controllers\ScheduleController.cs" />
@@ -264,6 +265,11 @@
     <Compile Include="Models\Kpi\KpiModel.cs" />
     <Compile Include="Models\Kpi\KpiRepository.cs" />
     <Compile Include="Models\Kpi\KpiService.cs" />
+    <Compile Include="Models\Meeting\IMeetingRepository.cs" />
+    <Compile Include="Models\Meeting\Meeting.cs" />
+    <Compile Include="Models\Meeting\MeetingIssue.cs" />
+    <Compile Include="Models\Meeting\MeetingRepository.cs" />
+    <Compile Include="Models\Meeting\MeetingService.cs" />
     <Compile Include="Models\Notify\NotifyService.cs" />
     <Compile Include="Models\AssessmentService.cs" />
     <Compile Include="Models\CategorySelfAssessmentChart.cs" />
@@ -358,6 +364,7 @@
     <Content Include="Content\bootstrap.min.css" />
     <Content Include="Content\css\animate-btn.css" />
     <Content Include="Content\css\custom.css" />
+    <Content Include="Content\css\meeting.css" />
     <Content Include="Content\css\starstyles.css" />
     <Content Include="Content\css\switch-btn.css" />
     <Content Include="Content\css\table.css" />
@@ -602,6 +609,7 @@
     <Content Include="Scripts\Webapp\Issue\Calendar.js" />
     <Content Include="Scripts\Webapp\Issue\IssueCtrl.js" />
     <Content Include="Scripts\Webapp\Kpi\KpiCtrl.js" />
+    <Content Include="Scripts\Webapp\Meeting\MeetingCtrl.js" />
     <Content Include="Scripts\Webapp\Profession\ProfessionChart.js" />
     <Content Include="Scripts\Webapp\Profession\ProfessionCtrl.js" />
     <Content Include="Scripts\Webapp\Promotion\PromotionCtrl.js" />
@@ -721,6 +729,8 @@
     <Content Include="Views\Training\External.cshtml" />
     <Content Include="Views\IssueV2\Index.cshtml" />
     <Content Include="Views\IssueV2\List.cshtml" />
+    <Content Include="Views\Meeting\Index.cshtml" />
+    <Content Include="Views\Meeting\Issues.cshtml" />
     <Content Include="Views\EducationV2\Index.cshtml" />
     <Content Include="Views\EducationV2\AssignMenu.cshtml" />
     <Content Include="Views\EducationV2\Assign.cshtml" />

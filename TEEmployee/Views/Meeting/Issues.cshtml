@@ -1,0 +1,374 @@
+﻿@{
+    ViewBag.Title = "會議列管追蹤";
+    int meetingId = ViewBag.MeetingId;
+}
+
+@section Styles {
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet" />
+    <link href="@TEEmployee.Models.HtmlHelperExtensions.Versioned(Url, "~/Content/css/meeting.css")" rel="stylesheet" />
+}
+
+<div ng-controller="MeetingIssuesCtrl" ng-init="init(@meetingId)" class="mt-page mt-page-wide" ng-cloak>
+
+    <div class="mt-empty" ng-if="loading"><i class="bi bi-hourglass-split"></i>載入中…</div>
+
+    <div class="mt-empty" ng-if="!loading && !meeting">
+        <i class="bi bi-question-circle"></i>找不到這個會議
+        <div class="mt-3"><a href="Meeting" class="btn btn-mt-ghost"><i class="bi bi-arrow-left mr-1"></i>回會議列表</a></div>
+    </div>
+
+    <div ng-if="meeting">
+
+        <!-- ───────── 標題列 ───────── -->
+        <div class="mt-head">
+            <a href="Meeting" class="mt-back" title="回會議列管追蹤" aria-label="回會議列管追蹤"><i class="bi bi-arrow-left"></i></a>
+            <h2 ng-bind="meeting.name"></h2>
+            <span class="mt-pill mt-pill-archived" ng-if="meeting.archived"><i class="bi bi-archive mr-1"></i>已封存</span>
+            <span class="mt-pill mt-pill-manager" ng-if="isManager()"><i class="bi bi-star-fill mr-1"></i>我是管理者</span>
+            <div class="mt-stack" role="button" ng-click="showMembers()" title="成員">
+                <span class="mt-avatar" ng-repeat="x in meeting.members | limitTo: 8" ng-style="{ background: mt.color(x.empno) }"
+                      ng-bind="mt.initial(x.name)" title="{{x.name}}"></span>
+                <span class="mt-avatar mt-stack-more" ng-if="meeting.members.length > 8" ng-bind="'+' + (meeting.members.length - 8)"></span>
+            </div>
+            <div class="mt-head-actions">
+                <button type="button" class="btn btn-mt-ghost" ng-click="showMembers()"><i class="bi bi-people mr-1"></i>成員 <span ng-bind="meeting.members.length"></span></button>
+                <button type="button" class="btn btn-mt-ghost" ng-if="isManager()" ng-click="showCategories()"><i class="bi bi-tags mr-1"></i>分類 <span ng-bind="meeting.categories.length"></span></button>
+                <button type="button" class="btn btn-mt" ng-if="isManager()" ng-click="newIssue()"><i class="bi bi-plus-lg mr-1"></i>新增議題</button>
+            </div>
+        </div>
+
+        <div class="mt-archived-banner" ng-if="meeting.archived">
+            <i class="bi bi-info-circle mr-1"></i>此會議已封存，僅供查閱。如需繼續追蹤，請到會議列表取消封存。
+        </div>
+
+        <!-- ───────── 篩選列 ───────── -->
+        <div class="mt-toolbar">
+            <div class="mt-seg">
+                <button type="button" ng-class="{ active: filter.status === 'open' }" ng-click="filter.status = 'open'">未結案<span class="mt-count" ng-bind="count('open')"></span></button>
+                <button type="button" ng-class="{ active: filter.status === '0' }" ng-click="filter.status = '0'">持續追蹤<span class="mt-count" ng-bind="count('0')"></span></button>
+                <button type="button" ng-class="{ active: filter.status === '1' }" ng-click="filter.status = '1'">建議結案<span class="mt-count" ng-bind="count('1')"></span></button>
+                <button type="button" ng-class="{ active: filter.status === '2' }" ng-click="filter.status = '2'">結案<span class="mt-count" ng-bind="count('2')"></span></button>
+                <button type="button" ng-class="{ active: filter.status === 'all' }" ng-click="filter.status = 'all'">全部<span class="mt-count" ng-bind="count('all')"></span></button>
+            </div>
+            <select class="form-control mt-select" ng-model="filter.category">
+                <option value="">所有分類</option>
+                <option ng-repeat="c in meeting.categories" value="{{c.id}}" ng-bind="c.name"></option>
+                <option value="none">(未分類)</option>
+            </select>
+            <div class="mt-search">
+                <i class="bi bi-search"></i>
+                <input type="text" class="form-control" placeholder="搜尋議題、內容、進度" ng-model="filter.keyword">
+            </div>
+            <label class="mt-switch" for="mtMine">
+                <input type="checkbox" id="mtMine" ng-model="filter.mine">
+                <span class="mt-switch-track"></span><span class="mt-switch-text">只看我負責</span>
+            </label>
+            <button type="button" class="btn btn-link btn-sm" ng-if="hasFilter()" ng-click="clearFilter()">清除篩選</button>
+            <span class="mt-pill mt-pill-overdue ml-auto" ng-if="overdueCount() > 0">
+                <i class="bi bi-exclamation-circle mr-1"></i><span ng-bind="overdueCount()"></span> 項逾期
+            </span>
+        </div>
+
+        <!-- ───────── 議題表 ───────── -->
+        <div class="mt-table-wrap">
+            <table class="table mt-table">
+                <thead>
+                    <tr>
+                        <th class="mt-col-name">議題</th>
+                        <th class="mt-col-cat">分類</th>
+                        <th class="mt-col-content">內容</th>
+                        <th class="mt-col-assignee">負責人</th>
+                        <th class="mt-col-progress">最新進度</th>
+                        <th class="mt-col-status">狀態</th>
+                        <th class="mt-col-due">期限</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr ng-repeat="i in visibleIssues() track by i.id" ng-click="isManager() && openIssue(i)"
+                        ng-class="{ 'mt-row-closed': i.status === 2, 'mt-row-editable': isManager() }"
+                        mt-drag-row="i" mt-on-drop="moveIssue(dragId, targetId, after)">
+                        <td class="mt-col-name">
+                            <div class="mt-name-cell">
+                                <i class="bi bi-grip-vertical mt-handle" title="拖曳調整順序" ng-if="isManager()" ng-click="$event.stopPropagation()"></i>
+                                <span class="mt-issue-name" ng-bind="i.name"></span>
+                            </div>
+                        </td>
+                        <td class="mt-col-cat">
+                            <span class="mt-cat" ng-if="categoryName(i.category_id)" ng-bind="categoryName(i.category_id)"></span>
+                            <span class="mt-cat-none" ng-if="!categoryName(i.category_id)">—</span>
+                        </td>
+                        <td class="mt-col-content">
+                            <div class="mt-issue-content mt-clamp" ng-if="i.content" ng-bind="i.content"></div>
+                            <span class="mt-empty-cell" ng-if="!i.content">—</span>
+                        </td>
+                        <td class="mt-col-assignee">
+                            <div class="mt-stack" ng-if="i.assignees.length">
+                                <span class="mt-avatar mt-avatar-sm" ng-repeat="a in i.assignees" ng-style="{ background: mt.color(a.empno) }"
+                                      ng-bind="mt.initial(a.name)" title="{{a.name}}"></span>
+                            </div>
+                            <span class="mt-empty-cell" ng-if="!i.assignees.length">未指派</span>
+                        </td>
+                        <td class="mt-col-progress mt-progress-cell" ng-click="openProgress(i, 'add', $event)" title="點擊新增或修改辦理進度">
+                            <div ng-if="i.latestProgress">
+                                <div class="mt-progress-text mt-clamp" ng-bind="i.latestProgress.content"></div>
+                                <div class="mt-progress-meta">
+                                    <span ng-bind="i.latestProgress.name"></span> · <span ng-bind="mt.shortTime(i.latestProgress.created_at)"></span>
+                                    <span class="mt-progress-count" ng-if="i.progresses.length > 1" title="進度筆數"><i class="bi bi-chat-left-text mr-1"></i><span ng-bind="i.progresses.length"></span></span>
+                                </div>
+                            </div>
+                            <span class="mt-empty-cell" ng-if="!i.latestProgress">尚無進度</span>
+                        </td>
+                        <td class="mt-col-status">
+                            <span class="mt-status" ng-class="'mt-status-' + i.status" ng-bind="mt.statusLabel(i.status)"></span>
+                        </td>
+                        <td class="mt-col-due">
+                            <div class="mt-due" ng-class="{ 'mt-due-overdue': isOverdue(i), 'mt-due-soon': isSoon(i) }" ng-if="i.due_date">
+                                <i class="bi bi-exclamation-circle mr-1" ng-if="isOverdue(i)"></i><span ng-bind="i.due_date"></span>
+                            </div>
+                            <div class="mt-due-note" ng-class="isOverdue(i) ? 'mt-due-overdue' : 'mt-due-soon'" ng-if="isOverdue(i) || isSoon(i)" ng-bind="isOverdue(i) ? '已逾期' : '7 天內到期'"></div>
+                            <span class="mt-empty-cell" ng-if="!i.due_date">—</span>
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+
+            <div class="mt-empty" ng-if="meeting.issues.length === 0">
+                <i class="bi bi-clipboard-plus"></i>
+                這個會議還沒有追蹤議題
+                <div class="mt-3" ng-if="isManager()"><button type="button" class="btn btn-mt" ng-click="newIssue()"><i class="bi bi-plus-lg mr-1"></i>新增第一個議題</button></div>
+            </div>
+            <div class="mt-empty" ng-if="meeting.issues.length > 0 && visibleIssues().length === 0">
+                <i class="bi bi-funnel"></i>沒有符合篩選條件的議題
+                <div class="mt-2"><button type="button" class="btn btn-link" ng-click="clearFilter()">清除篩選</button></div>
+            </div>
+        </div>
+        <div class="small text-muted mt-2" ng-if="isManager()"><i class="bi bi-grip-vertical"></i> 按住左側把手可拖曳調整順序；點任一列可編輯議題；點「最新進度」欄可查看進度 (負責人可新增或修改)。</div>
+        <div class="small text-muted mt-2" ng-if="!isManager()"><i class="bi bi-info-circle"></i> 點「最新進度」欄可查看進度；你負責的議題可新增或修改進度。議題內容由會議管理者維護。</div>
+    </div>
+
+    <!-- ───────── 議題 新增 / 編輯 ───────── -->
+    <div class="modal fade mt-modal" id="mtIssueModal" tabindex="-1" role="dialog" aria-hidden="true" data-backdrop="static">
+        <div class="modal-dialog modal-lg" role="document">
+            <div class="modal-content" ng-if="edit">
+                <div class="modal-header">
+                    <h5 class="modal-title">
+                        <i class="bi mr-2" ng-class="edit.id ? 'bi-pencil-square' : 'bi-plus-circle'"></i><span ng-bind="edit.id ? '編輯議題' : '新增議題'"></span>
+                    </h5>
+                    <button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button>
+                </div>
+                <div class="modal-body">
+                    <div class="form-group">
+                        <label class="mt-label" for="mtIssueName">議題名稱 <span class="mt-text-accent">*</span></label>
+                        <input type="text" class="form-control" id="mtIssueName" ng-model="edit.name" placeholder="簡短描述要追蹤的議題">
+                    </div>
+                    <div class="form-group">
+                        <label class="mt-label" for="mtIssueContent">內容說明</label>
+                        <textarea class="form-control" id="mtIssueContent" rows="4" ng-model="edit.content" placeholder="背景、需求或決議內容 (選填)"></textarea>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group col-sm-6">
+                            <label class="mt-label" for="mtIssueCat">分類</label>
+                            <select class="form-control" id="mtIssueCat" ng-model="edit.category_id" ng-options="c.id as c.name for c in meeting.categories">
+                                <option value="">(未分類)</option>
+                            </select>
+                        </div>
+                        <div class="form-group col-sm-6">
+                            <label class="mt-label" for="mtIssueDue">期限</label>
+                            <input type="date" class="form-control" id="mtIssueDue" ng-model="edit.dueDate">
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label class="mt-label">狀態</label>
+                        <div class="mt-status-picker">
+                            <button type="button" ng-repeat="s in mt.statusOptions" ng-class="['mt-s' + s.value, { active: edit.status === s.value }]"
+                                    ng-click="edit.status = s.value" ng-bind="s.label"></button>
+                        </div>
+                    </div>
+                    <div class="form-group mb-0">
+                        <label class="mt-label">負責人 <span class="font-weight-normal">(從會議成員中選擇)</span></label>
+                        <div>
+                            <button type="button" class="mt-chip-toggle" ng-repeat="m in meeting.members"
+                                    ng-class="{ active: edit.assignees[m.empno] }" ng-click="toggleAssignee(m.empno)">
+                                <span class="mt-avatar mt-avatar-sm" ng-style="{ background: mt.color(m.empno) }" ng-bind="mt.initial(m.name)"></span>
+                                <span ng-bind="m.name"></span>
+                                <i class="bi bi-check-lg" ng-if="edit.assignees[m.empno]"></i>
+                            </button>
+                        </div>
+                        <small class="text-muted" ng-if="meeting.members.length <= 1">要指派其他人，請先在「成員」加入。</small>
+                    </div>
+                </div>
+                <div class="modal-footer justify-content-between">
+                    <div>
+                        <button type="button" class="btn btn-mt-danger" ng-if="edit.id" ng-click="deleteIssue()"><i class="bi bi-trash mr-1"></i>刪除議題</button>
+                        <small class="text-muted ml-2" ng-if="edit.source">建立：<span ng-bind="mt.shortTime(edit.source.created_at)"></span></small>
+                    </div>
+                    <div>
+                        <button type="button" class="btn btn-mt-ghost" data-dismiss="modal">取消</button>
+                        <button type="button" class="btn btn-mt" ng-click="saveIssue()" ng-disabled="!edit.name.trim()">
+                            <span ng-bind="edit.id ? '儲存變更' : '建立議題'"></span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ───────── 辦理進度 新增 / 修改 ───────── -->
+    <div class="modal fade mt-modal" id="mtProgressModal" tabindex="-1" role="dialog" aria-hidden="true">
+        <div class="modal-dialog modal-lg" role="document">
+            <div class="modal-content" ng-if="pg && pgIssue()">
+                <div class="modal-header">
+                    <h5 class="modal-title text-truncate">
+                        <i class="bi mr-2" ng-class="!canEditProgress() ? 'bi-clock-history' : pg.editId ? 'bi-pencil' : 'bi-chat-left-text'"></i><span ng-bind="!canEditProgress() ? '辦理進度' : pg.editId ? '修改進度' : '新增進度'"></span>
+                        <span class="font-weight-normal ml-2" style="opacity: .75">· <span ng-bind="pgIssue().name"></span></span>
+                    </h5>
+                    <button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mt-readonly-note" ng-if="!canEditProgress()">
+                        <i class="bi bi-lock mr-1"></i>只有此議題的負責人可以新增或修改進度。
+                        <span ng-if="pgIssue().assignees.length">負責人：<b ng-bind="assigneeNames(pgIssue())"></b></span>
+                        <span ng-if="!pgIssue().assignees.length">此議題尚未指派負責人。</span>
+                    </div>
+                    <div ng-if="canEditProgress()">
+                    <label class="mt-label" for="mtProgressText">
+                        <span ng-if="!pg.editId">本次辦理情形</span>
+                        <span ng-if="pg.editId">修改 <b ng-bind="pgEditing().name"></b> 於 <span ng-bind="mt.shortTime(pgEditing().created_at)"></span> 的進度</span>
+                    </label>
+                    <textarea class="form-control" id="mtProgressText" rows="4" ng-model="pg.content"
+                              placeholder="輸入辦理情形，Ctrl+Enter 儲存" mt-ctrl-enter="saveProgress()"></textarea>
+                    <div class="d-flex align-items-center mt-2">
+                        <button type="button" class="btn btn-sm btn-link px-0" ng-if="pg.editId" ng-click="startAddProgress()"><i class="bi bi-arrow-left mr-1"></i>改為新增一筆</button>
+                        <div class="ml-auto">
+                            <button type="button" class="btn btn-mt-ghost" data-dismiss="modal">關閉</button>
+                            <button type="button" class="btn btn-mt" ng-click="saveProgress()" ng-disabled="!pg.content.trim() || pg.saving">
+                                <span ng-bind="pg.editId ? '儲存修改' : '新增進度'"></span>
+                            </button>
+                        </div>
+                    </div>
+                    </div>
+
+                    <div class="mt-timeline-title" ng-class="canEditProgress() ? 'mt-4' : 'mt-3'"><i class="bi bi-clock-history mr-1"></i>進度紀錄 <span class="text-muted font-weight-normal">(<span ng-bind="pgIssue().progresses.length"></span>)</span></div>
+                    <div class="mt-timeline mt-0">
+                        <div class="mt-tl-item" ng-repeat="p in pgIssue().progresses track by p.id" ng-class="{ 'mt-tl-latest': $first, 'mt-tl-editing': pg.editId === p.id }">
+                            <span class="mt-avatar mt-avatar-lg" ng-style="{ background: mt.color(p.empno) }" ng-bind="mt.initial(p.name)"></span>
+                            <div class="mt-tl-body">
+                                <div class="mt-tl-head">
+                                    <b ng-bind="p.name"></b>
+                                    <span ng-bind="mt.shortTime(p.created_at)"></span>
+                                    <span class="mt-pill mt-pill-manager" ng-if="$first">最新</span>
+                                    <span class="mt-pill mt-pill-archived" ng-if="pg.editId === p.id">修改中</span>
+                                    <span class="mt-tl-actions" ng-if="canChangeProgress(p)">
+                                        <button type="button" title="修改" ng-click="startEditProgress(p)"><i class="bi bi-pencil"></i></button>
+                                        <button type="button" class="mt-del" title="刪除" ng-click="deleteProgress(p)"><i class="bi bi-trash"></i></button>
+                                    </span>
+                                </div>
+                                <div class="mt-tl-content" ng-bind="p.content"></div>
+                            </div>
+                        </div>
+                        <div class="mt-tl-empty" ng-if="pgIssue().progresses.length === 0"><i class="bi bi-chat-square-dots d-block mb-1" style="font-size: 1.6rem"></i>還沒有辦理進度</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ───────── 成員 ───────── -->
+    <div class="modal fade mt-modal" id="mtMemberModal" tabindex="-1" role="dialog" aria-hidden="true">
+        <div class="modal-dialog modal-lg" role="document">
+            <div class="modal-content" ng-if="meeting">
+                <div class="modal-header">
+                    <h5 class="modal-title"><i class="bi bi-people mr-2"></i>會議成員 (<span ng-bind="meeting.members.length"></span>)</h5>
+                    <button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button>
+                </div>
+                <div class="modal-body">
+                    <div ng-if="isManager()">
+                    <label class="mt-label" for="mtMemberPick">加入成員</label>
+                    <div class="mt-picker mb-3">
+                        <div class="mt-search mw-100">
+                            <i class="bi bi-person-plus"></i>
+                            <input type="text" class="form-control" id="mtMemberPick" placeholder="輸入員編或姓名搜尋，選擇後立即加入" autocomplete="off"
+                                   ng-model="memberForm.q" ng-change="memberForm.idx = 0; memberForm.open = true"
+                                   ng-focus="memberForm.open = true" ng-blur="memberForm.open = false" ng-keydown="pickerKey($event)">
+                        </div>
+                        <div class="mt-picker-menu" ng-if="memberForm.open && memberForm.q.trim()">
+                            <button type="button" class="mt-picker-item" ng-repeat="u in pickerResults() track by u.empno"
+                                    ng-class="{ active: $index === memberForm.idx }" ng-mouseenter="memberForm.idx = $index"
+                                    ng-mousedown="$event.preventDefault(); addMember(u)">
+                                <span class="mt-avatar mt-avatar-sm" ng-style="{ background: mt.color(u.empno) }" ng-bind="mt.initial(u.name)"></span>
+                                <span class="mt-picker-name" ng-bind="u.name"></span>
+                                <span class="mt-picker-empno" ng-bind="u.empno"></span>
+                                <i class="bi bi-plus-lg mt-picker-add"></i>
+                            </button>
+                            <div class="mt-picker-empty" ng-if="pickerResults().length === 0">找不到符合的員工 (已是成員者不會列出)</div>
+                        </div>
+                    </div>
+                    </div>
+                    <div class="mt-readonly-note mb-2" ng-if="!isManager()"><i class="bi bi-lock mr-1"></i>成員與管理者由會議管理者設定。</div>
+
+                    <div class="mt-list-row" ng-repeat="m in meeting.members track by m.empno">
+                        <span class="mt-avatar mt-avatar-lg" ng-style="{ background: mt.color(m.empno) }" ng-bind="mt.initial(m.name)"></span>
+                        <div class="mt-grow">
+                            <div class="font-weight-bold"><span ng-bind="m.name"></span> <span class="mt-pill mt-pill-manager ml-1" ng-if="m.is_manager">管理者</span></div>
+                            <small class="text-muted" ng-bind="m.empno"></small>
+                        </div>
+                        <label class="mt-switch mt-switch-sm" ng-if="isManager()" title="{{ isOnlyManager(m) ? '會議至少需要一位管理者' : '設為／取消管理者' }}">
+                            <input type="checkbox" ng-checked="m.is_manager" ng-disabled="isOnlyManager(m)" ng-click="toggleManager(m, $event)">
+                            <span class="mt-switch-track"></span><span class="mt-switch-text">管理者</span>
+                        </label>
+                        <button type="button" class="mt-icon-btn mt-del" ng-if="isManager()" ng-disabled="isOnlyManager(m)"
+                                title="{{ isOnlyManager(m) ? '唯一的管理者不能移出' : '移出會議' }}" ng-click="removeMember(m)"><i class="bi bi-person-dash"></i></button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ───────── 分類 ───────── -->
+    <div class="modal fade mt-modal" id="mtCategoryModal" tabindex="-1" role="dialog" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered" role="document">
+            <div class="modal-content" ng-if="meeting">
+                <div class="modal-header">
+                    <h5 class="modal-title"><i class="bi bi-tags mr-2"></i>議題分類 (<span ng-bind="meeting.categories.length"></span>)</h5>
+                    <button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button>
+                </div>
+                <div class="modal-body">
+                    <label class="mt-label" for="mtCatName">新增分類</label>
+                    <div class="d-flex mb-3">
+                        <input type="text" class="form-control mr-2" id="mtCatName" placeholder="例如：設計、施工、行政" ng-model="categoryForm.name" mt-enter="addCategory()">
+                        <button type="button" class="btn btn-mt btn-sm text-nowrap" ng-click="addCategory()" ng-disabled="!categoryForm.name.trim()">新增</button>
+                    </div>
+
+                    <div class="mt-list-row" ng-repeat="c in meeting.categories track by c.id">
+                        <i class="bi bi-tag text-muted"></i>
+                        <div class="mt-grow">
+                            <div ng-if="!categoryEdit || categoryEdit.id !== c.id">
+                                <span class="font-weight-bold" ng-bind="c.name"></span>
+                                <small class="text-muted ml-2"><span ng-bind="categoryUsage(c)"></span> 個議題</small>
+                            </div>
+                            <input type="text" class="form-control form-control-sm" ng-if="categoryEdit && categoryEdit.id === c.id"
+                                   ng-model="categoryEdit.name" mt-enter="saveCategory()">
+                        </div>
+                        <span ng-if="!categoryEdit || categoryEdit.id !== c.id">
+                            <button type="button" class="mt-icon-btn" title="重新命名" ng-click="startEditCategory(c)"><i class="bi bi-pencil"></i></button>
+                            <button type="button" class="mt-icon-btn mt-del" title="刪除" ng-click="deleteCategory(c)"><i class="bi bi-trash"></i></button>
+                        </span>
+                        <span ng-if="categoryEdit && categoryEdit.id === c.id" class="text-nowrap">
+                            <button type="button" class="btn btn-sm btn-link" ng-click="cancelEditCategory()">取消</button>
+                            <button type="button" class="btn btn-sm btn-mt" ng-click="saveCategory()">儲存</button>
+                        </span>
+                    </div>
+                    <div class="mt-tl-empty" ng-if="meeting.categories.length === 0">還沒有分類。分類可用來把議題分組與篩選。</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="mt-toast" ng-show="mt.toast.show" ng-class="{ 'mt-toast-error': mt.toast.error }">
+        <i class="bi mr-1" ng-class="mt.toast.error ? 'bi-x-circle' : 'bi-check-circle'"></i><span ng-bind="mt.toast.text"></span>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="@TEEmployee.Models.HtmlHelperExtensions.Versioned(Url, "~/Scripts/WebApp/Meeting/MeetingCtrl.js")"></script>
+}

@@ -74,7 +74,7 @@ namespace TEEmployee.Controllers
         [HttpPost]
         public JsonResult GetEmployeeKpiModels(int year)
         {
-            var ret = _service.GetEmployeeKpiModelsByRole(Session["empno"].ToString(), year);
+            var ret = _service.GetEmployeeKpiModels(Session["empno"].ToString(), year);
 
             return Json(ret);
         }
