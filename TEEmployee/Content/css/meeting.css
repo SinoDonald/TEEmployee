@@ -1,0 +1,368 @@
+﻿/* 會議追蹤議題 (Views/Meeting/*) — 類別一律以 mt- 開頭 */
+
+:root {
+    /* 只用灰階＋Claude 橘 */
+    --mt-accent: #d97757;          /* Claude orange */
+    --mt-accent-dark: #c15f3c;
+    --mt-accent-soft: #fbede7;
+    --mt-ink: #1f1f1f;
+    --mt-text: #3d3d3d;
+    --mt-muted: #737373;
+    --mt-faint: #a3a3a3;
+    --mt-line: #e5e5e5;
+    --mt-bg: #f6f6f6;
+    --mt-tracking: #d97757;        /* 持續追蹤：橘 (最醒目) */
+    --mt-suggest: #3d3d3d;         /* 建議結案：深灰 */
+    --mt-closed: #c9c9c9;          /* 結案：淺灰 */
+    --mt-overdue: #c15f3c;         /* 逾期：深橘 */
+}
+
+body { background: var(--mt-bg); }
+
+.mt-page { max-width: 1440px; margin: 0 auto; padding: 116px 24px 48px; color: var(--mt-ink); font-family: 'Microsoft JhengHei', 'Noto Sans TC', sans-serif; }
+.mt-page-wide { max-width: 1680px; padding-top: 116px; padding-left: 32px; padding-right: 32px; }   /* 議題頁：表格欄位多，放寬 */
+
+/* ───────── 首頁：標題列 + 區塊 ───────── */
+.mt-titlebar { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin-bottom: 18px; }
+
+/* 分頁：底線式，和工具列的膠囊切換區分開來 */
+.mt-tabs { display: flex; gap: 4px; border-bottom: 1px solid #d4d4d4; margin-bottom: 24px; }
+.mt-tabs button {
+    position: relative; border: 0; background: transparent; padding: 10px 18px 12px; margin-bottom: -1px;
+    font-size: 1rem; font-weight: 700; color: var(--mt-muted); display: inline-flex; align-items: center;
+    border-bottom: 3px solid transparent; transition: color .2s ease, border-color .2s ease;
+}
+.mt-tabs button:hover { color: var(--mt-ink); }
+.mt-tabs button.active { color: var(--mt-ink); border-bottom-color: var(--mt-accent); }
+.mt-tabs button:focus { outline: 0; }
+.mt-tabs button:focus-visible { box-shadow: inset 0 0 0 2px rgba(217, 119, 87, .4); border-radius: 8px 8px 0 0; }
+.mt-tab-badge {
+    margin-left: 8px; min-width: 22px; height: 22px; padding: 0 7px; border-radius: 999px; font-size: .75rem; font-weight: 800;
+    display: inline-flex; align-items: center; justify-content: center; background: #e5e5e5; color: var(--mt-text); font-variant-numeric: tabular-nums;
+}
+.mt-tab-badge-warn { background: var(--mt-overdue); color: #fff; }
+.mt-page .mt-page-title { font-family: 'Microsoft JhengHei', 'Noto Sans TC', sans-serif; font-size: 1.7rem; font-weight: 800; letter-spacing: .04em; margin: 0; color: var(--mt-ink); }
+.mt-page-title .bi { color: var(--mt-accent); }
+.mt-titlebar .btn-mt { margin-left: auto; }
+
+.mt-section { margin-bottom: 40px; }
+
+/* ───────── 我負責的議題：期限帳本 ───────── */
+.mt-ledger { background: #fff; border: 1px solid var(--mt-line); border-radius: 16px; overflow: hidden; }
+.mt-ledger-band {
+    padding: 7px 20px; font-size: .78rem; font-weight: 800; letter-spacing: .08em; color: var(--mt-muted);
+    background: #fafafa; border-bottom: 1px solid var(--mt-line);
+}
+.mt-ledger-group + .mt-ledger-group .mt-ledger-band { border-top: 1px solid var(--mt-line); }
+.mt-ledger-band-count { font-variant-numeric: tabular-nums; margin-left: 4px; opacity: .7; }
+.mt-band-overdue { color: var(--mt-overdue); background: var(--mt-accent-soft); }
+
+/* 欄位：期限 | 會議 | 議題 (名稱＋分類) | 內容 | 最新進度 | 狀態 | 按鈕 */
+.mt-ledger-head, .mt-ledger-row {
+    display: grid; grid-template-columns: 112px 160px minmax(0, 1.4fr) minmax(0, 1.1fr) minmax(0, 1.3fr) 100px 128px; align-items: center;
+}
+.mt-ledger-head {
+    background: var(--mt-ink); color: #f0f0f0; font-size: .8rem; font-weight: 700; letter-spacing: .04em;
+    border-bottom: 3px solid var(--mt-accent);
+}
+.mt-ledger-head > div { padding: 12px 18px; }
+.mt-ledger-row { border-bottom: 1px solid #f0f0f0; cursor: pointer; transition: background .5s ease; }
+.mt-ledger-group:last-child .mt-ledger-row:last-child { border-bottom: 0; }
+.mt-ledger-row:hover { background: #fafafa; }
+.mt-ledger-row:focus-visible { outline: 2px solid var(--mt-accent); outline-offset: -2px; }
+
+/* 左側期限欄：大字日期是這一區的主角 */
+.mt-due-col { align-self: stretch; display: flex; flex-direction: column; justify-content: center; padding: 14px 18px; border-right: 1px solid #f0f0f0; font-variant-numeric: tabular-nums; }
+.mt-due-day { font-size: 1.6rem; font-weight: 800; line-height: 1; letter-spacing: -.01em; color: var(--mt-ink); }
+.mt-due-rel { font-size: .75rem; font-weight: 700; margin-top: 6px; color: var(--mt-muted); white-space: nowrap; }
+/* 只套用在首頁期限欄 (.mt-due-col)；議題頁的期限格也用 .mt-due-overdue，不能共用 */
+.mt-due-col.mt-due-overdue { box-shadow: inset 4px 0 0 var(--mt-overdue); }
+.mt-due-col.mt-due-overdue .mt-due-day, .mt-due-col.mt-due-overdue .mt-due-rel { color: var(--mt-overdue); }
+.mt-due-col.mt-due-soon .mt-due-rel { color: var(--mt-text); }
+.mt-due-col.mt-due-none .mt-due-day { color: var(--mt-closed); }
+
+.mt-ledger-main { padding: 16px 18px; min-width: 0; }
+.mt-ledger-name { font-weight: 700; font-size: 1rem; color: var(--mt-ink); }
+.mt-ledger-content { font-size: .88rem; color: var(--mt-text); line-height: 1.7; white-space: pre-line; word-break: break-word; }
+/* 分類：議題名稱上方的小灰字 (像路徑：會議 › 分類 › 議題)，讓所有議題名稱對齊同一條左邊線 */
+.mt-ledger-cat {
+    display: inline-flex; align-items: center; font-size: .72rem; font-weight: 600; color: var(--mt-muted);
+    border: 1px solid #dcdcdc; border-radius: 999px; padding: 0 8px; line-height: 1.6; background: #fff; flex-shrink: 0;
+}
+/* 名稱與分類同一行；名稱太長時分類換到下一行 */
+.mt-ledger-title { display: flex; flex-wrap: wrap; align-items: center; column-gap: 8px; row-gap: 4px; }
+.mt-ledger-cat .bi { font-size: .7rem; }
+.mt-ledger-pmeta { font-size: .75rem; color: var(--mt-faint); margin-top: 2px; }
+.mt-ledger-co { margin-top: 6px; font-size: .78rem; color: var(--mt-muted); }
+.mt-ledger-cell { padding: 16px 18px; min-width: 0; }
+.mt-ledger-meeting { font-weight: 600; font-size: .9rem; color: var(--mt-text); }
+.mt-ledger-row > .mt-ledger-cell:nth-child(2) { border-right: 1px solid #f0f0f0; align-self: stretch; display: flex; align-items: center; }
+.mt-ledger-none { color: #c4c4c4; font-size: .8rem; }
+.mt-ledger-k { display: none; }      /* 欄位名稱：只在手機版 (沒有表頭) 顯示 */
+
+.mt-ledger-side { padding: 16px 18px 16px 0; text-align: right; }
+.mt-ledger-row .btn-mt-ghost { padding: 5px 12px; white-space: nowrap; }
+.mt-ledger-row .btn-mt-ghost:hover { border-color: var(--mt-accent); color: var(--mt-accent-dark); background: var(--mt-accent-soft); }
+
+.mt-ledger-empty { display: flex; align-items: center; gap: 14px; background: #fff; border: 1px dashed #d4d4d4; border-radius: 16px; padding: 18px 22px; }
+.mt-ledger-empty > .bi { font-size: 1.6rem; color: var(--mt-faint); }
+
+@media (max-width: 991.98px) {
+    .mt-ledger-head { display: none; }
+    .mt-ledger-row { grid-template-columns: 92px minmax(0, 1fr); }
+    .mt-due-col { grid-row: span 6; padding: 14px 12px; }
+    .mt-due-day { font-size: 1.3rem; }
+    .mt-ledger-cell { padding: 0 18px 8px; display: flex; align-items: flex-start; gap: 10px; }
+    .mt-ledger-row > .mt-ledger-cell:nth-child(2) { border-right: 0; padding-top: 14px; }
+    .mt-ledger-k { display: inline-block; width: 56px; padding-top: 2px; font-size: .75rem; color: var(--mt-faint); flex-shrink: 0; }
+    .mt-ledger-side { padding: 4px 18px 14px; text-align: left; }
+}
+
+/* ───────── Toolbar ───────── */
+.mt-toolbar { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 20px; }
+.mt-search { position: relative; flex: 1 1 260px; max-width: 360px; }
+.mt-search .bi { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--mt-muted); }
+.mt-search input { padding-left: 36px; border-radius: 10px; border-color: var(--mt-line); height: 40px; }
+.mt-seg { display: inline-flex; background: #fff; border: 1px solid var(--mt-line); border-radius: 10px; padding: 3px; }
+.mt-seg button { border: 0; background: transparent; padding: 6px 14px; border-radius: 8px; color: var(--mt-muted); font-weight: 600; font-size: .9rem; white-space: nowrap; }
+.mt-seg button.active { background: var(--mt-ink); color: #fff; }
+.mt-seg .mt-count { font-size: .75rem; opacity: .75; margin-left: 4px; }
+.mt-select { height: 40px; border-radius: 10px; border-color: var(--mt-line); max-width: 200px; }
+
+.btn-mt { background: var(--mt-accent); border-color: var(--mt-accent); color: #fff; border-radius: 10px; font-weight: 700; padding: 8px 18px; }
+.btn-mt:hover, .btn-mt:focus { background: var(--mt-accent-dark); border-color: var(--mt-accent-dark); color: #fff; }
+.btn-mt-ghost { background: #fff; border: 1px solid var(--mt-line); color: var(--mt-ink); border-radius: 10px; font-weight: 600; padding: 8px 14px; }
+.btn-mt-ghost:hover { border-color: var(--mt-ink); color: var(--mt-ink); }
+
+/* ───────── Meeting cards ───────── */
+.mt-card {
+    background: #fff; border: 1px solid var(--mt-line); border-radius: 16px; height: 100%;
+    display: flex; flex-direction: column; cursor: pointer; overflow: hidden;
+    transition: transform .15s ease, box-shadow .15s ease, border-color .15s ease;
+}
+.mt-card:hover { transform: translateY(-3px); box-shadow: 0 12px 28px rgba(0, 0, 0, .10); border-color: #d4d4d4; }
+.mt-card-strip { height: 6px; }
+.mt-card-body { padding: 18px 20px 14px; flex: 1; }
+.mt-card-title { display: flex; align-items: flex-start; gap: 8px; }
+.mt-card-title h5 { font-weight: 800; margin: 0; flex: 1; font-size: 1.15rem; word-break: break-word; }
+.mt-card-archived { opacity: .7; }
+.mt-card-strip { background: var(--mt-ink); }
+.mt-card-archived .mt-card-strip { background: var(--mt-closed); }
+.mt-pill { display: inline-block; font-size: .72rem; font-weight: 700; border-radius: 999px; padding: 2px 9px; white-space: nowrap; }
+.mt-pill-manager { background: var(--mt-accent-soft); color: var(--mt-accent-dark); }
+.mt-pill-archived { background: #ededed; color: var(--mt-muted); }
+.mt-pill-overdue { background: var(--mt-accent-soft); color: var(--mt-overdue); }
+
+.mt-kebab { border: 0; background: transparent; color: var(--mt-muted); width: 30px; height: 30px; border-radius: 8px; margin: -4px -8px 0 0; }
+.mt-kebab:hover { background: var(--mt-bg); color: var(--mt-ink); }
+
+.mt-progressbar { display: flex; height: 8px; border-radius: 999px; overflow: hidden; background: #efefef; margin: 16px 0 8px; }
+.mt-progressbar div { height: 100%; }
+.mt-legend { display: flex; gap: 14px; font-size: .8rem; color: var(--mt-muted); flex-wrap: wrap; }
+.mt-legend b { color: var(--mt-ink); }
+.mt-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; vertical-align: middle; }
+
+.mt-card-foot { border-top: 1px solid var(--mt-line); padding: 10px 20px; display: flex; align-items: center; justify-content: space-between; font-size: .8rem; color: var(--mt-muted); background: #fafafa; }
+
+
+/* ───────── Avatars ───────── */
+.mt-avatar {
+    display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px;
+    border-radius: 50%; color: #fff; font-size: .85rem; font-weight: 700; flex-shrink: 0;
+    border: 2px solid #fff; line-height: 1;
+}
+.mt-avatar-sm { width: 26px; height: 26px; font-size: .75rem; }
+.mt-avatar-lg { width: 36px; height: 36px; font-size: .95rem; }
+.mt-stack { display: inline-flex; align-items: center; }
+.mt-stack .mt-avatar + .mt-avatar { margin-left: -8px; }
+.mt-stack-more { background: #e5e5e5; color: var(--mt-muted); }
+
+/* ───────── Issues page header ───────── */
+/* 標題左側的返回按鈕 (取代麵包屑，不佔額外一行) */
+.mt-page a.mt-back {
+    display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+    width: 40px; height: 40px; border-radius: 12px; border: 1px solid var(--mt-line); background: #fff;
+    color: var(--mt-text); font-size: 1.15rem; transition: border-color .2s, color .2s, background .2s;
+}
+.mt-page a.mt-back:hover { border-color: var(--mt-accent); color: var(--mt-accent-dark); background: var(--mt-accent-soft); text-decoration: none; }
+.mt-head { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin-bottom: 26px; }
+.mt-head h2 { font-weight: 800; margin: 0; font-size: 1.7rem; }
+.mt-head-actions { margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap; }
+
+.mt-archived-banner { background: #ededed; border-radius: 12px; padding: 10px 16px; color: var(--mt-muted); margin-bottom: 16px; font-size: .9rem; }
+
+/* ───────── Issues table ───────── */
+.mt-table-wrap { background: #fff; border: 1px solid var(--mt-line); border-radius: 16px; overflow: hidden; }
+.mt-table { margin: 0; table-layout: fixed; width: 100%; }
+.mt-table > :not(:first-child) { border-top: 0; }   /* 站台同時載入 Bootstrap 5 (starstyles)，避免表頭下方粗線 */
+.mt-table thead th {
+    background: var(--mt-ink); color: #f0f0f0; font-size: .8rem; font-weight: 700; letter-spacing: .04em;
+    border-bottom: 2px solid var(--mt-accent); border-top: 0; padding: 12px 10px; white-space: nowrap;
+}
+.mt-table td { padding: 14px 10px; vertical-align: middle; border-top: 1px solid var(--mt-line); font-size: .92rem; }
+/* 整列可點 (開啟議題視窗) 只對會議管理者 */
+.mt-table tbody tr { transition: background .5s ease; }
+.mt-table tbody tr.mt-row-editable { cursor: pointer; }
+.mt-table tbody tr.mt-row-editable:hover { background: #fafafa; }
+.mt-table tbody tr.mt-row-closed td { color: var(--mt-faint); }
+.mt-table tbody tr.mt-row-closed .mt-issue-name { text-decoration: line-through; }
+.mt-table tbody tr.mt-drag-over-top td { box-shadow: inset 0 3px 0 var(--mt-accent); }
+.mt-table tbody tr.mt-drag-over-bottom td { box-shadow: inset 0 -3px 0 var(--mt-accent); }
+.mt-table tbody tr.mt-dragging { opacity: .4; }
+
+.mt-col-name { width: 20%; }
+.mt-col-cat { width: 10%; }
+.mt-col-content { width: 21%; }
+.mt-col-assignee { width: 12%; }
+.mt-col-progress { width: 22%; }
+.mt-col-status { width: 96px; }
+.mt-col-due { width: 108px; }
+
+/* 第一欄：拖曳把手放在左側內距裡，議題名稱與表頭「議題」對齊 */
+.mt-table th.mt-col-name, .mt-table td.mt-col-name { padding-left: 30px; position: relative; }
+.mt-name-cell { display: block; }
+.mt-handle { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); color: #d4d4d4; cursor: grab; font-size: 1rem; line-height: 1; }
+.mt-table tbody tr:hover .mt-handle { color: #a3a3a3; }
+.mt-handle:hover { color: var(--mt-ink); }
+.mt-cat { display: inline-block; font-size: .78rem; background: #f0f0f0; color: var(--mt-text); padding: 2px 8px; border-radius: 6px; word-break: break-all; }
+.mt-cat-none { color: #c4c4c4; font-size: .8rem; }
+.mt-issue-name { font-weight: 700; color: var(--mt-ink); word-break: break-word; }
+.mt-clamp { white-space: pre-line; word-break: break-word; }   /* 內容／進度完整顯示，保留換行，不限制行數 */
+.mt-issue-content { color: var(--mt-text); font-size: .88rem; }
+/* 表格中的多行內容／進度：行與行之間稍微拉開 */
+.mt-table .mt-issue-content, .mt-table .mt-progress-text { line-height: 1.7; }
+.mt-progress-text { font-size: .88rem; }
+
+/* 最新進度欄：滑鼠移入時整格變色 (點擊開啟進度視窗)，變色動畫與整列相同 */
+.mt-table td.mt-progress-cell { position: relative; cursor: pointer; transition: background .5s ease; }
+.mt-table tbody tr td.mt-progress-cell:hover { background: #fafafa; }   /* 與整列相同的變色 */
+/* 管理者整列也會變色：進度欄用稍深的灰，看得出是列中另一個可點區域 (開啟進度視窗) */
+.mt-table tbody tr.mt-row-editable td.mt-progress-cell:hover { background: #f0f0f0; }
+.mt-table tbody tr.mt-row-editable td.mt-progress-cell:hover .mt-progress-count { background: #fff; }
+.mt-progress-meta { font-size: .75rem; color: var(--mt-muted); margin-top: 3px; }
+.mt-progress-count { display: inline-block; background: #f0f0f0; border-radius: 999px; padding: 0 7px; margin-left: 4px; }
+.mt-empty-cell { color: #b8b8b8; font-size: .85rem; }
+
+.mt-status { display: inline-flex; align-items: center; gap: 5px; font-size: .78rem; font-weight: 700; padding: 3px 10px; border-radius: 999px; white-space: nowrap; }
+.mt-status-0 { background: var(--mt-accent-soft); color: var(--mt-accent-dark); }
+.mt-status-1 { background: #ececec; color: var(--mt-ink); }
+.mt-status-2 { background: #f5f5f5; color: var(--mt-faint); }
+
+.mt-due { font-size: .85rem; white-space: nowrap; }
+.mt-due-overdue { color: var(--mt-overdue); font-weight: 700; }
+.mt-due-soon { color: var(--mt-ink); font-weight: 700; }
+.mt-due-note { font-size: .78rem; }
+.mt-due-note.mt-due-overdue { font-weight: 400; }
+.mt-due-note.mt-due-soon { color: var(--mt-muted); font-weight: 400; }
+
+.mt-empty { text-align: center; padding: 60px 20px; color: var(--mt-muted); }
+.mt-empty > .bi { font-size: 2.6rem; color: #cfcfcf; display: block; margin-bottom: 8px; }   /* 只套用空狀態本身的圖示，不影響內部按鈕 */
+
+/* ───────── Modals ───────── */
+.mt-modal .modal-content { border: 0; border-radius: 18px; overflow: hidden; box-shadow: 0 24px 60px rgba(0, 0, 0, .22); }
+.mt-modal .modal-header { background: linear-gradient(120deg, #161616, #2f2f2f); color: #fff; border: 0; border-bottom: 3px solid var(--mt-accent); padding: 16px 24px; }
+.mt-modal .modal-header .close { color: #fff; opacity: .8; text-shadow: none; }
+.mt-modal .modal-title { font-weight: 800; }
+.mt-modal .modal-body { padding: 22px 24px; }
+.mt-modal .modal-footer { border-top: 1px solid var(--mt-line); padding: 12px 24px; }
+.mt-modal label.mt-label { font-size: .8rem; font-weight: 700; color: var(--mt-muted); margin-bottom: 4px; letter-spacing: .03em; }
+.mt-modal .form-control { border-radius: 10px; border-color: var(--mt-line); }
+.mt-modal .form-control:focus { border-color: var(--mt-accent); box-shadow: 0 0 0 .15rem rgba(217, 119, 87, .2); }
+
+.mt-status-picker { display: flex; gap: 8px; }
+.mt-status-picker button { flex: 1; border: 1px solid var(--mt-line); background: #fff; border-radius: 10px; padding: 7px 0; font-weight: 700; font-size: .85rem; color: var(--mt-muted); }
+.mt-status-picker button.active.mt-s0 { background: var(--mt-accent); border-color: var(--mt-accent); color: #fff; }
+.mt-status-picker button.active.mt-s1 { background: var(--mt-ink); border-color: var(--mt-ink); color: #fff; }
+.mt-status-picker button.active.mt-s2 { background: #9a9a9a; border-color: #9a9a9a; color: #fff; }
+
+.mt-chip-toggle { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--mt-line); background: #fff; border-radius: 999px; padding: 3px 12px 3px 3px; margin: 0 6px 6px 0; font-size: .85rem; color: var(--mt-ink); }
+.mt-chip-toggle .mt-avatar { border: 0; }
+.mt-chip-toggle.active { background: var(--mt-accent-soft); border-color: var(--mt-accent); color: var(--mt-accent-dark); font-weight: 700; }
+
+.mt-timeline-wrap { background: #f7f7f7; border-radius: 14px; padding: 16px; height: 100%; }
+.mt-timeline-title { font-weight: 800; font-size: .95rem; margin-bottom: 10px; }
+.mt-timeline { max-height: 380px; overflow-y: auto; margin-top: 14px; padding-right: 4px; }
+.mt-tl-item { display: flex; gap: 10px; margin-bottom: 14px; }
+.mt-tl-body { flex: 1; background: #fff; border: 1px solid var(--mt-line); border-radius: 12px; padding: 8px 12px; min-width: 0; }
+.mt-tl-latest .mt-tl-body { border-color: var(--mt-accent); }
+.mt-tl-editing .mt-tl-body { background: var(--mt-accent-soft); }
+.mt-readonly-note { background: #f3f3f3; border-radius: 10px; padding: 10px 14px; color: var(--mt-text); font-size: .9rem; }
+.mt-tl-head { display: flex; align-items: center; gap: 6px; font-size: .78rem; color: var(--mt-muted); }
+.mt-tl-head b { color: var(--mt-ink); font-size: .85rem; }
+.mt-tl-actions { margin-left: auto; white-space: nowrap; }
+.mt-tl-actions button { border: 0; background: transparent; color: var(--mt-faint); padding: 0 3px; }
+.mt-tl-actions button:hover { color: var(--mt-ink); }
+.mt-tl-actions button.mt-del:hover { color: var(--mt-overdue); }
+.mt-tl-content { white-space: pre-wrap; word-break: break-word; margin-top: 3px; font-size: .9rem; }
+.mt-tl-empty { color: #b8b8b8; text-align: center; padding: 24px 0; font-size: .9rem; }
+
+.mt-list-row { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--mt-line); }
+.mt-list-row:last-child { border-bottom: 0; }
+.mt-list-row .mt-grow { flex: 1; min-width: 0; }
+.mt-icon-btn { border: 0; background: transparent; color: var(--mt-faint); width: 30px; height: 30px; border-radius: 8px; }
+.mt-icon-btn:hover { background: var(--mt-bg); color: var(--mt-ink); }
+.mt-icon-btn.mt-del:hover { color: var(--mt-overdue); }
+.mt-icon-btn:disabled { opacity: .35; cursor: not-allowed; background: transparent; }
+.mt-page .custom-control-input:disabled ~ .custom-control-label { cursor: not-allowed; }
+
+/* ───────── 開關 (取代 Bootstrap custom-switch，只用灰階＋橘) ───────── */
+.mt-switch { display: inline-flex; align-items: center; gap: 8px; margin: 0; cursor: pointer; user-select: none; white-space: nowrap; }
+.mt-switch input { position: absolute; opacity: 0; width: 1px; height: 1px; pointer-events: none; }
+.mt-switch-track { position: relative; width: 36px; height: 20px; border-radius: 999px; background: #d4d4d4; transition: background .2s ease; flex-shrink: 0; }
+.mt-switch-track::after { content: ''; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, .25); transition: transform .2s ease; }
+.mt-switch input:checked + .mt-switch-track { background: var(--mt-accent); }
+.mt-switch input:checked + .mt-switch-track::after { transform: translateX(16px); }
+.mt-switch input:focus-visible + .mt-switch-track { box-shadow: 0 0 0 3px rgba(217, 119, 87, .3); }
+.mt-switch:hover input:not(:disabled):not(:checked) + .mt-switch-track { background: #bdbdbd; }
+.mt-switch input:disabled + .mt-switch-track { opacity: .45; }
+.mt-switch input:disabled ~ .mt-switch-text { opacity: .45; }
+.mt-switch:has(input:disabled) { cursor: not-allowed; }
+.mt-switch-text { font-size: .9rem; color: var(--mt-text); }
+.mt-switch-sm .mt-switch-text { font-size: .8rem; color: var(--mt-muted); }
+
+/* ───────── 員工搜尋下拉 (取代瀏覽器 datalist，樣式可控) ───────── */
+.mt-picker { position: relative; }
+.mt-picker .mt-search { max-width: none; }
+/* 結果清單放在輸入框下方的版面中 (不浮動)，避免被視窗邊緣裁掉；結果多時清單內捲動 */
+.mt-picker-menu {
+    margin-top: 6px;
+    background: #fff; border: 1px solid var(--mt-line); border-radius: 12px; padding: 6px;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, .08); max-height: 360px; overflow-y: auto;
+}
+.mt-picker-item { display: flex; align-items: center; gap: 10px; width: 100%; border: 0; background: transparent; border-radius: 8px; padding: 7px 10px; text-align: left; color: var(--mt-ink); }
+.mt-picker-item.active { background: var(--mt-accent-soft); }
+.mt-picker-name { font-weight: 700; }
+.mt-picker-empno { color: var(--mt-muted); font-size: .85rem; }
+.mt-picker-add { margin-left: auto; color: var(--mt-faint); }
+.mt-picker-item.active .mt-picker-add { color: var(--mt-accent-dark); }
+.mt-picker-empty { color: var(--mt-muted); font-size: .85rem; padding: 10px 12px; }
+
+/* ───────── Bootstrap 預設藍色改為灰階／橘 (只影響本頁) ───────── */
+.mt-page a { color: var(--mt-text); }
+.mt-page a:hover { color: var(--mt-accent-dark); }
+.mt-page .btn-link { color: var(--mt-muted); }
+.mt-page .btn-link:hover { color: var(--mt-accent-dark); text-decoration: none; }
+.mt-page .text-muted { color: var(--mt-muted) !important; }
+.mt-page .custom-control-input:checked ~ .custom-control-label::before { background-color: var(--mt-accent); border-color: var(--mt-accent); }
+.mt-page .custom-control-input:focus ~ .custom-control-label::before { box-shadow: 0 0 0 .15rem rgba(217, 119, 87, .25); }
+.mt-page .custom-control-input:focus:not(:checked) ~ .custom-control-label::before { border-color: var(--mt-accent); }
+.mt-page .dropdown-item { color: var(--mt-text); }
+.mt-page .dropdown-item:active, .mt-page .dropdown-item:focus { background: var(--mt-accent-soft); color: var(--mt-accent-dark); }
+.mt-page .form-control:focus { border-color: var(--mt-accent); box-shadow: 0 0 0 .15rem rgba(217, 119, 87, .2); }
+.mt-page input[type=date]::-webkit-calendar-picker-indicator { filter: grayscale(1); }
+.mt-text-accent { color: var(--mt-accent-dark) !important; }
+.btn-mt-danger { background: #fff; border: 1px solid var(--mt-accent); color: var(--mt-accent-dark); border-radius: 10px; font-weight: 600; }
+.btn-mt-danger:hover { background: var(--mt-accent-dark); border-color: var(--mt-accent-dark); color: #fff; }
+.mt-seg button.active { box-shadow: inset 0 -2px 0 var(--mt-accent); }
+
+/* ───────── Toast ───────── */
+.mt-toast { position: fixed; right: 24px; bottom: 24px; z-index: 2000; background: var(--mt-ink); color: #fff; padding: 10px 18px; border-radius: 12px; box-shadow: 0 10px 30px rgba(0, 0, 0, .2); font-size: .9rem; border-left: 4px solid var(--mt-accent); transition: opacity .2s, transform .2s; }
+.mt-toast.mt-toast-error { background: var(--mt-accent-dark); border-left-color: #fff; }
+.mt-toast.ng-hide { opacity: 0; transform: translateY(10px); }
+
+@media (max-width: 991px) {
+    .mt-page { padding: 100px 12px 32px; }
+    .mt-page-wide { padding-left: 12px; padding-right: 12px; }
+    .mt-col-cat, .mt-col-assignee, .mt-col-content { display: none; }
+    .mt-hero { padding: 22px; }
+}

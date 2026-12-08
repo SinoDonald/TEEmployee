@@ -1,51 +1,271 @@
-﻿
-@{
-    //ViewBag.Title = "Tasklog";
+﻿@{
     ViewBag.Title = "工作紀錄管控表";
 }
 
 @section Styles {
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Noto+Sans+TC:400,700,900&display=swap">
     <style>
-        header {
-            margin-top: 100px;
+        /* 工作紀錄管控表 入口：車站指標 (wayfinding sign) 風格，類別一律以 tl- 開頭 */
+        .tl-hub {
+            --tl-platform: #f2f3f3;
+            --tl-sign: #2b3035;
+            --tl-sign-hover: #363c42;
+            --tl-caption: #b9c0c6;
+            --tl-line: #d97757;
+            --tl-ink: #2b3035;
+            --tl-muted: #6b7278;
+            max-width: 1080px;
+            margin: 0 auto;
+            padding: 112px 24px 64px;
+            font-family: 'Noto Sans TC', 'Microsoft JhengHei', sans-serif;
+            color: var(--tl-ink);
+        }
+
+        body {
+            background: #f2f3f3;
+        }
+
+        /* 標題 (站台主題 starstyles 會指定 h1/h2 字型，這裡要再指定一次) */
+        .tl-title,
+        .tl-group-title {
+            font-family: 'Noto Sans TC', 'Microsoft JhengHei', sans-serif;
+        }
+
+        .tl-title {
+            font-size: 2.25rem;
+            font-weight: 900;
+            letter-spacing: .04em;
+            line-height: 1.2;
+            margin: 0;
+        }
+
+        .tl-month {
+            margin: 10px 0 0;
+            font-size: 1rem;
+            color: var(--tl-muted);
+        }
+
+            .tl-month b {
+                color: var(--tl-ink);
+                font-weight: 700;
+            }
+
+        /* 分組：像月台上的區域標示，名稱後接一條延伸線 */
+        .tl-group {
+            margin-top: 44px;
+        }
+
+        .tl-group-title {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+            font-size: 1.05rem;
+            font-weight: 700;
+            letter-spacing: .08em;
+            color: var(--tl-muted);
+            margin: 0 0 14px;
+        }
+
+            .tl-group-title::after {
+                content: '';
+                flex: 1;
+                height: 2px;
+                background: #d9dcdd;
+            }
+
+        .tl-signs {
+            display: grid;
+            grid-template-columns: 2fr 1fr;
+            gap: 14px;
+        }
+
+        .tl-signs-even {
+            grid-template-columns: 1fr 1fr;
+        }
+
+        /* 指標牌 */
+        a.tl-sign {
+            position: relative;
+            display: grid;
+            grid-template-columns: auto 1fr auto;
+            align-items: center;
+            gap: 18px;
+            min-height: 112px;
+            padding: 20px 20px 20px 30px;
+            background: var(--tl-sign);
+            color: #fff;
+            border-radius: 6px;
+            text-decoration: none;
+            overflow: hidden;
+            transition: background .2s ease;
+        }
+
+            /* 左側路線色帶 */
+            a.tl-sign::before {
+                content: '';
+                position: absolute;
+                left: 0;
+                top: 0;
+                bottom: 0;
+                width: 8px;
+                background: var(--tl-line);
+            }
+
+            a.tl-sign:hover {
+                background: var(--tl-sign-hover);
+                color: #fff;
+                text-decoration: none;
+            }
+
+            a.tl-sign:focus-visible {
+                outline: 3px solid var(--tl-line);
+                outline-offset: 3px;
+            }
+
+        /* 圖示牌：白底方塊＋深色圖示 (主要動作用路線橘) */
+        .tl-pict {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 56px;
+            height: 56px;
+            border-radius: 6px;
+            background: #fff;
+            color: var(--tl-sign);
+            font-size: 1.75rem;
+        }
+
+        .tl-sign-primary .tl-pict {
+            background: var(--tl-line);
+            color: #fff;
+        }
+
+        .tl-name {
+            display: block;
+            font-size: 1.5rem;
+            font-weight: 900;
+            letter-spacing: .05em;
+            line-height: 1.3;
+        }
+
+        .tl-sign-primary .tl-name {
+            font-size: 1.85rem;
+        }
+
+        .tl-caption {
+            display: block;
+            margin-top: 4px;
+            font-size: .95rem;
+            font-weight: 400;
+            line-height: 1.5;
+            color: var(--tl-caption);
+        }
+
+        /* 方向箭頭：指到牌子時往前移一點 */
+        .tl-dir {
+            font-size: 1.6rem;
+            color: #fff;
+            transition: transform .2s ease;
+        }
+
+        a.tl-sign:hover .tl-dir,
+        a.tl-sign:focus-visible .tl-dir {
+            transform: translateX(5px);
+        }
+
+        @@media (max-width: 767px) {
+            .tl-hub {
+                padding: 96px 16px 48px;
+            }
+
+            .tl-title {
+                font-size: 1.75rem;
+            }
+
+            .tl-signs,
+            .tl-signs-even {
+                grid-template-columns: 1fr;
+            }
+
+            a.tl-sign {
+                min-height: 88px;
+                gap: 14px;
+                padding: 16px 16px 16px 26px;
+            }
+
+            .tl-pict {
+                width: 46px;
+                height: 46px;
+                font-size: 1.4rem;
+            }
+
+            .tl-name,
+            .tl-sign-primary .tl-name {
+                font-size: 1.3rem;
+            }
+        }
+
+        @@media (prefers-reduced-motion: reduce) {
+            a.tl-sign,
+            .tl-dir {
+                transition: none;
+            }
+
+            a.tl-sign:hover .tl-dir,
+            a.tl-sign:focus-visible .tl-dir {
+                transform: none;
+            }
         }
     </style>
 }
 
-<div class="container">
-    <header>
-        <h2>工作紀錄管控表</h2>
-    </header>
+<div class="tl-hub">
+    <h1 class="tl-title">工作紀錄管控表</h1>
+    <p class="tl-month">本月 <b>@DateTime.Now.Year 年 @DateTime.Now.Month 月</b></p>
 
-    <div class="row">
-        <div class="col-sm-4">
-            <div class="card text-center">
-                <div class="card-body">
-                    @*<h5 class="card-title">填寫</h5>
-                        <p class="card-text">With supporting text below as a natural lead-in to additional content.</p>*@
-                    <a href="~/Tasklog/Edit" class="btn btn-primary btn-lg"><strong>填寫工作紀錄</strong></a>
-                </div>
-            </div>
+    <section class="tl-group" aria-labelledby="tlGroupLog">
+        <h2 class="tl-group-title" id="tlGroupLog">工作紀錄</h2>
+        <div class="tl-signs">
+            <a class="tl-sign tl-sign-primary" href="~/Tasklog/Edit">
+                <span class="tl-pict" aria-hidden="true"><i class="bi bi-pencil-square"></i></span>
+                <span>
+                    <span class="tl-name">填寫工作紀錄</span>
+                    <span class="tl-caption">依計畫編號填寫本月工作項目與時數，可匯入上月資料</span>
+                </span>
+                <span class="tl-dir" aria-hidden="true"><i class="bi bi-arrow-right"></i></span>
+            </a>
+            <a class="tl-sign" href="~/Tasklog/List">
+                <span class="tl-pict" aria-hidden="true"><i class="bi bi-journal-text"></i></span>
+                <span>
+                    <span class="tl-name">查閱工作紀錄</span>
+                    <span class="tl-caption">依月份查閱已填寫的紀錄</span>
+                </span>
+                <span class="tl-dir" aria-hidden="true"><i class="bi bi-arrow-right"></i></span>
+            </a>
         </div>
-        <div class="col-sm-4">
-            <div class="card text-center">
-                <div class="card-body">
-                    @*<h5 class="card-title">查閱</h5>
-                        <p class="card-text">With supporting text below as a natural lead-in to additional content.</p>*@
-                    <a href="~/Tasklog/List" class="btn btn-primary btn-lg"><strong>查閱工作紀錄</strong></a>
-                </div>
-            </div>
+    </section>
+
+    <section class="tl-group" aria-labelledby="tlGroupTrack">
+        <h2 class="tl-group-title" id="tlGroupTrack">列管追蹤</h2>
+        <div class="tl-signs tl-signs-even">
+            <a class="tl-sign" href="~/IssueV2/List">
+                <span class="tl-pict" aria-hidden="true"><i class="bi bi-calendar-check"></i></span>
+                <span>
+                    <span class="tl-name">月會列管事項追蹤表</span>
+                    <span class="tl-caption">小組月會的列管事項與辦理情形</span>
+                </span>
+                <span class="tl-dir" aria-hidden="true"><i class="bi bi-arrow-right"></i></span>
+            </a>
+            <a class="tl-sign" href="~/Meeting">
+                <span class="tl-pict" aria-hidden="true"><i class="bi bi-kanban"></i></span>
+                <span>
+                    <span class="tl-name">會議列管追蹤</span>
+                    <span class="tl-caption">各會議的列管議題、負責人與辦理進度</span>
+                </span>
+                <span class="tl-dir" aria-hidden="true"><i class="bi bi-arrow-right"></i></span>
+            </a>
         </div>
-        <div class="col-sm-4">
-            <div class="card text-center">
-                <div class="card-body">
-                    @*<h5 class="card-title">查閱</h5>
-                        <p class="card-text">With supporting text below as a natural lead-in to additional content.</p>*@
-                    <a href="~/IssueV2/List" class="btn btn-primary btn-lg"><strong>月會列管事項追蹤表</strong></a>
-                </div>
-            </div>
-        </div>
-    </div>
+    </section>
 </div>
 
 @section Scripts {
