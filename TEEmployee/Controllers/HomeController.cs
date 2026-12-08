@@ -181,41 +181,24 @@ namespace TEEmployee.Controllers
             return Json(new { ok = true, message = "通知已更新" });
         }
         /// <summary>
-        /// 刪除通知Log檔
-        /// </summary>
-        [HttpPost]
-        public JsonResult DeleteNotifyLog()
-        {
-            if (!Permissions.IsAdmin(Session)) return Json(false); // 限系統管理員
-
-            var ret = new NotifyService().DeleteNotifyLog();
-            return Json(ret);
-        }
-        /// <summary>
         /// 檢視user.db (管理頁「資料檢視」，限系統管理員與 DbViewers 開發者名單)
         /// </summary>
         /// <returns></returns>
         [HttpPost]
         public JsonResult ReviewUserDB()
         {
-            if (!Permissions.CanViewDb(Session)) return Json(new List<User>()); // 限管理員與開發者
+            if (!Permissions.CanViewDb(Session)) return AdminResult(false, "權限不足：資料檢視限系統管理員與開發者名單"); // 限管理員與開發者
 
             var ret = new UserRepository().GetAll().OrderBy(x => x.empno).ToList();
             LogDbAccess("ReviewUserDB", ret.Count);
             return LargeJson(ret);
         }
         /// <summary>
-        /// 檢視profession.db (管理頁「資料檢視」，限系統管理員與 DbViewers 開發者名單)
+        /// 管理頁 API 統一回傳格式：{ ok, message }，前端依此顯示成功 / 失敗訊息
         /// </summary>
-        /// <returns></returns>
-        [HttpPost]
-        public JsonResult ReviewProfessionDB()
+        private JsonResult AdminResult(bool ok, string message)
         {
-            if (!Permissions.CanViewDb(Session)) return Json(new List<object>()); // 限管理員與開發者
-
-            var ret = new ProfessionRepository().GetAll().OrderBy(x => x.id).ToList();
-            LogDbAccess("ReviewProfessionDB", ret.Count);
-            return LargeJson(ret);
+            return Json(new { ok, message });
         }
 
         /// <summary>資料量較大時避免超過 JsonResult 預設長度上限</summary>
@@ -334,7 +317,7 @@ namespace TEEmployee.Controllers
         [HttpPost]
         public bool UpdateUser()
         {
-            if (!Permissions.CanUseAdminPage(Session)) return false; // 匯入組織表：管理員或 AdminPageUsers
+            if (!Permissions.CanImportOrg(Session)) return false; // 匯入組織表 (見 Permissions.CanImportOrg)
 
             // update user from txt file
 
@@ -363,14 +346,26 @@ namespace TEEmployee.Controllers
         }
 
 
+        /// <summary>
+        /// 匯入組織表 (管理頁)。回傳 { ok, message }
+        /// </summary>
         [HttpPost]
-        public bool InsertUserExtra(string usersJson)
+        public JsonResult InsertUserExtra(string usersJson)
         {
-            if (!Permissions.CanUseAdminPage(Session)) return false; // 匯入組織表：管理員或 AdminPageUsers
+            if (!Permissions.CanImportOrg(Session)) return AdminResult(false, "權限不足：您沒有匯入組織表的權限"); // 見 Permissions.CanImportOrg
 
             bool ret = false;
 
-            List<User> users = JsonConvert.DeserializeObject<List<User>>(usersJson);
+            List<User> users;
+            try
+            {
+                users = JsonConvert.DeserializeObject<List<User>>(usersJson ?? "") ?? new List<User>();
+            }
+            catch (Exception)
+            {
+                return AdminResult(false, "組織表資料格式錯誤，無法讀取");
+            }
+            if (users.Count == 0) return AdminResult(false, "組織表沒有任何員工資料");
 
             //if (Session["Admin"] is object)
             //{               
@@ -381,13 +376,21 @@ namespace TEEmployee.Controllers
             //}
 
 
-            using (TasklogService service = new TasklogService())
+            try
             {
-                ret = service.InsertUserExtra(users);
+                using (TasklogService service = new TasklogService())
+                {
+                    ret = service.InsertUserExtra(users);
+                }
             }
-            
+            catch (Exception ex)
+            {
+                return AdminResult(false, "匯入組織表失敗：" + ex.Message);
+            }
 
-            return ret;
+            return ret
+                ? AdminResult(true, "已匯入組織表，共 " + users.Count + " 位員工")
+                : AdminResult(false, "匯入組織表失敗，請確認檔案內容後再試");
         }
 
         //[HttpPost]
@@ -440,22 +443,35 @@ namespace TEEmployee.Controllers
         }
 
 
+        /// <summary>
+        /// 更新累積進度：把行事曆所有未完成項目的目前進度複製到「上月進度」(管理頁，每月一次)。回傳 { ok, message }
+        /// </summary>
         [HttpPost]
         public JsonResult UpdateAllPercentComplete()
         {
-            if (!Permissions.IsAdmin(Session)) return Json(false); // 限系統管理員
+            if (!Permissions.CanUpdateProgress(Session)) return AdminResult(false, "權限不足：更新累積進度限系統管理員與開發者"); // 見 Permissions.CanUpdateProgress
 
-            using (GScheduleService service = new GScheduleService())
+            try
             {
-                var ret = service.UpdateAllPercentComplete();
-                return Json(ret);
-            }                
+                using (GScheduleService service = new GScheduleService())
+                {
+                    var ret = service.UpdateAllPercentComplete();
+                    return ret
+                        ? AdminResult(true, "已更新累積進度（目前進度已複製到「上月進度」）")
+                        : AdminResult(false, "更新累積進度失敗");
+                }
+            }
+            catch (Exception ex)
+            {
+                return AdminResult(false, "更新累積進度失敗：" + ex.Message);
+            }
         }
                 
         [HttpPost]
         public JsonResult UploadEmployeeFile(HttpPostedFileBase employeeFile)
         {
-            if (!Permissions.CanUseAdminPage(Session)) return Json(false); // 匯入組織表：管理員或 AdminPageUsers
+            if (!Permissions.CanImportOrg(Session)) return Json(false); // 匯入組織表 (見 Permissions.CanImportOrg)
+            if (employeeFile == null) return Json(false);
 
             using (TasklogService service = new TasklogService())
             {

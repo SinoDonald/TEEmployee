@@ -1,6 +1,17 @@
 ﻿@{
     ViewBag.Title = "Admin";
     var adminName = Session["empname"] != null ? Session["empname"].ToString() : "管理員";
+
+    // 管理頁各功能是否顯示：與後端 API 用同一個判斷 (Models/Permissions.cs)，看得到的按鈕就一定能用
+    bool isAdmin = TEEmployee.Models.Permissions.IsAdmin(Session);
+    bool canImport = TEEmployee.Models.Permissions.CanImportOrg(Session);
+    bool canKpi = TEEmployee.Models.Permissions.CanUploadKpiOnAdminPage(Session);
+    bool canProgress = TEEmployee.Models.Permissions.CanUpdateProgress(Session);
+    bool canSql = TEEmployee.Models.Permissions.CanRunOneTimeSql(Session);
+    bool canViewDb = TEEmployee.Models.Permissions.CanViewDb(Session);
+    bool hasDevTools = canSql || canViewDb;
+    // 一般卡片數量：決定每列幾張 (4 張 → 一列 4 張或 2×2；不會出現單獨一張撐滿整列或留空白)
+    int cardCount = (canImport ? 1 : 0) + (canKpi ? 1 : 0) + (canProgress ? 1 : 0) + (canSql ? 1 : 0);
 }
 
 @section Styles {
@@ -158,23 +169,41 @@
         .adm-pill:hover { transform: translateY(-2px); }
         .adm-pill.active { background: var(--adm-ink); color: #fff; }
 
-        /* ---------- Layout ---------- */
-        .adm-main {
-            display: grid;
-            grid-template-columns: minmax(0, 1fr) 280px;
-            gap: 22px;
-            align-items: start;
+        /* ---------- Layout ----------
+           功能卡片用 flex 自動換行並撐滿整列，依權限卡片數量不同也不會留下空白；
+           wide 卡片 (資料檢視、資料庫重置、操作紀錄) 獨佔一整列 */
+        .adm-sections {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 20px;
+            align-items: stretch;
+        }
+
+        .adm-sections > .adm-section { flex: 1 1 220px; min-width: 0; display: flex; flex-direction: column; }
+        .adm-sections.n4 > .adm-section { flex-basis: calc(25% - 15px); }
+        .adm-sections.n3 > .adm-section { flex-basis: calc(33.333% - 14px); }
+        .adm-sections.n2 > .adm-section { flex-basis: calc(50% - 10px); }
+
+        @@media (max-width: 1199px) {
+            .adm-sections.n4 > .adm-section { flex-basis: calc(50% - 10px); }
         }
 
         @@media (max-width: 991px) {
-            .adm-main { grid-template-columns: 1fr; }
+            .adm-sections.n3 > .adm-section { flex-basis: 100%; }
         }
 
-        .adm-sections {
-            display: grid;
-            grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-            gap: 20px;
+        @@media (max-width: 767px) {
+            .adm-sections > .adm-section { flex-basis: 100% !important; }
         }
+
+        .adm-sections > .adm-section.wide { flex-basis: 100%; }
+        .adm-section .adm-grow { flex: 1 1 auto; display: flex; flex-direction: column; }
+        .adm-section .adm-grow > .adm-drop { flex: 1 1 auto; display: flex; flex-direction: column; justify-content: center; }
+        /* 只有一個按鈕的卡片：按鈕撐滿卡片高度，內容置中 */
+        .adm-tiles.adm-grow { display: flex; flex-direction: column; }
+        .adm-tiles.adm-grow > .adm-tile { flex: 1 1 auto; justify-content: center; align-items: center; text-align: center; min-height: 120px; }
+        .adm-tiles.adm-grow > .adm-tile i { font-size: 1.8rem; }
+        .adm-input { min-width: 0; width: 100%; }
 
         .adm-section {
             background: var(--adm-card);
@@ -190,8 +219,7 @@
             box-shadow: 0 16px 32px -16px rgba(15, 23, 42, .3);
         }
 
-        .adm-section.wide { grid-column: 1 / -1; }
-        .adm-section.hidden-by-filter { display: none; }
+        .adm-sections > .adm-section.hidden-by-filter { display: none; }
 
         @@keyframes adm-pop {
             from { opacity: 0; transform: translateY(16px) scale(.98); }
@@ -542,17 +570,19 @@
 
         /* ---------- Activity feed ---------- */
         .adm-feed {
-            position: sticky;
-            top: 96px;
+            margin-top: 20px;
             background: var(--adm-card);
             border: 1px solid var(--adm-line);
             border-radius: var(--adm-radius);
-            padding: 18px;
+            padding: 16px 20px;
             box-shadow: 0 6px 20px -12px rgba(15, 23, 42, .25);
         }
 
-        .adm-feed h5 { font-weight: 700; font-size: 1rem; margin-bottom: 12px; }
-        .adm-feed ul { list-style: none; padding: 0; margin: 0; max-height: 420px; overflow: auto; }
+        .adm-feed h5 { font-weight: 700; font-size: 1rem; margin-bottom: 8px; }
+        .adm-feed ul { list-style: none; padding: 0; margin: 0; max-height: 220px; overflow: auto; }
+        .adm-feed li.ok span b { color: #16a34a; }
+        .adm-feed li.fail span b { color: #e11d48; }
+        .adm-feed li .act { font-weight: 600; }
 
         .adm-feed li {
             display: flex;
@@ -565,19 +595,44 @@
 
         .adm-feed li:last-child { border-bottom: 0; }
         .adm-feed li time { color: var(--adm-muted); font-variant-numeric: tabular-nums; flex: 0 0 auto; }
-        .adm-feed .empty { color: var(--adm-muted); text-align: center; padding: 26px 0; }
-        .adm-feed .empty i { font-size: 2rem; display: block; margin-bottom: 6px; animation: adm-float 4s ease-in-out infinite; }
+        .adm-feed .empty { color: var(--adm-muted); padding: 6px 0; }
+        .adm-feed .empty i { margin-right: 6px; }
 
         @@keyframes adm-slide { from { opacity: 0; transform: translateX(14px); } to { opacity: 1; transform: none; } }
 
-        .adm-tip {
-            margin-top: 14px;
-            padding: 10px 12px;
-            border-radius: 12px;
-            background: #fefce8;
-            color: #854d0e;
-            font-size: .82rem;
+        /* 執行中：按鈕轉圈、不能重複按 */
+        .adm-tile.busy, .adm-submit.busy, .adm-action.busy, .adm-drop.busy { pointer-events: none; opacity: .65; }
+        .adm-spin {
+            display: inline-block;
+            width: 1em;
+            height: 1em;
+            border: 2px solid currentColor;
+            border-right-color: transparent;
+            border-radius: 50%;
+            vertical-align: -2px;
+            animation: adm-spin .7s linear infinite;
         }
+
+        @@keyframes adm-spin { to { transform: rotate(360deg); } }
+
+        /* 資料檢視：標題右側的按鈕 */
+        .adm-section-head .adm-head-actions { margin-left: auto; display: flex; gap: 8px; }
+        .adm-action {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            border: 0;
+            border-radius: 12px;
+            padding: 8px 16px;
+            font-weight: 700;
+            color: #fff;
+            background: linear-gradient(135deg, #a78bfa, #7c3aed);
+            box-shadow: 0 8px 16px -8px rgba(124, 58, 237, .7);
+            cursor: pointer;
+            transition: transform .15s;
+        }
+
+        .adm-action:hover { transform: translateY(-2px); }
 
         /* ---------- Toast ---------- */
         .adm-toasts {
@@ -608,6 +663,8 @@
         .adm-toast.out { animation: adm-toast-out .3s ease forwards; }
         .adm-toast i { font-size: 1.15rem; color: #5eead4; }
         .adm-toast.danger i { color: #fda4af; }
+        .adm-toast.danger { background: #4c0519; }
+        .adm-toast b { display: block; font-size: .8rem; opacity: .75; font-weight: 600; }
 
         @@keyframes adm-toast-in { from { opacity: 0; transform: translateY(20px) scale(.9); } to { opacity: 1; transform: none; } }
         @@keyframes adm-toast-out { to { opacity: 0; transform: translateX(40px); } }
@@ -703,7 +760,7 @@
         </div>
     </header>
 
-    @* ===== 搜尋 / 分類篩選 ===== *@
+    @* ===== 搜尋 / 分類篩選（只顯示有權限的分類）===== *@
     <div class="adm-toolbar">
         <div class="adm-search">
             <i class="bi bi-search"></i>
@@ -711,18 +768,19 @@
         </div>
         <div class="adm-pills" id="admPills">
             <button type="button" class="adm-pill active" data-cat="all">全部</button>
-            <button type="button" class="adm-pill" data-cat="account">帳號</button>
-            <button type="button" class="adm-pill" data-cat="assess">考核</button>
-            <button type="button" class="adm-pill" data-cat="schedule">行事曆</button>
-            <button type="button" class="adm-pill" data-cat="data">資料工具</button>
-            <button type="button" class="adm-pill" data-cat="danger">危險區</button>
+            @if (canImport) { <button type="button" class="adm-pill" data-cat="account">帳號</button> }
+            @if (canKpi) { <button type="button" class="adm-pill" data-cat="assess">考核</button> }
+            @if (canProgress) { <button type="button" class="adm-pill" data-cat="schedule">行事曆</button> }
+            @if (hasDevTools) { <button type="button" class="adm-pill" data-cat="dev">開發者工具</button> }
+            @if (isAdmin) { <button type="button" class="adm-pill" data-cat="danger">危險區</button> }
         </div>
     </div>
 
-    <div class="adm-main">
-        <div class="adm-sections" id="admSections">
+    <div class="adm-sections n@(cardCount)" id="admSections">
 
-            @* ----- 帳號管理 ----- *@
+        @* ----- 帳號管理：匯入組織表 (Permissions.CanImportOrg) ----- *@
+        @if (canImport)
+        {
             <section class="adm-section" data-cat="account" data-keywords="帳號管理 匯入組織表 excel 員工 組織" style="animation-delay:.05s">
                 <div class="adm-section-head">
                     <div class="adm-icon c-lime"><i class="bi bi-people-fill"></i></div>
@@ -731,15 +789,21 @@
                         <small>匯入組織表，更新員工群組與主管設定</small>
                     </div>
                 </div>
-                <div class="adm-drop" id="orgDrop">
-                    <i class="bi bi-file-earmark-spreadsheet"></i>
-                    點選或拖放 <b>組織表 Excel</b> 到這裡
-                    <span class="fname" data-default="（第一欄標題需為 empno）">（第一欄標題需為 empno）</span>
-                    <input id="input" type="file" accept=".xlsx,.xls" title="匯入組織表" />
+                <div class="adm-grow">
+                    <div class="adm-drop" id="orgDrop" ng-class="{ busy: busy.org }">
+                        <i class="bi bi-file-earmark-spreadsheet"></i>
+                        <span ng-if="!busy.org">點選或拖放 <b>組織表 Excel</b> 到這裡</span>
+                        <span ng-if="busy.org"><span class="adm-spin"></span> 匯入中…</span>
+                        <span class="fname" data-default="（第一欄標題需為 empno）">（第一欄標題需為 empno）</span>
+                        <input id="input" type="file" accept=".xlsx" title="匯入組織表" />
+                    </div>
                 </div>
             </section>
+        }
 
-            @* ----- 自評表與考核 ----- *@
+        @* ----- 自評表與考核：上傳 KPI 檔 (Permissions.CanUploadKpi) ----- *@
+        @if (canKpi)
+        {
             <section class="adm-section" data-cat="assess" data-keywords="自評表與考核 kpi 上傳 年份" style="animation-delay:.1s">
                 <div class="adm-section-head">
                     <div class="adm-icon c-teal"><i class="bi bi-clipboard2-check-fill"></i></div>
@@ -748,7 +812,7 @@
                         <small>上傳 KPI 檔</small>
                     </div>
                 </div>
-                <form id="formKpiElem">
+                <form id="formKpiElem" class="adm-grow">
                     <div class="adm-drop" id="kpiDrop">
                         <i class="bi bi-cloud-arrow-up"></i>
                         點選或拖放 <b>KPI 檔</b>
@@ -756,100 +820,95 @@
                         <input type="file" id="kpifilepicker" name="kpifiles" title="KPI檔" />
                     </div>
                     <div class="adm-form-row">
-                        <input type="text" id="kpiyear" name="year" class="adm-input" placeholder="請輸入西元年分" inputmode="numeric" />
+                        <input type="text" id="kpiyear" name="year" class="adm-input" placeholder="西元年份，例如 2027" inputmode="numeric" maxlength="4" />
                         <button type="button" class="adm-mini" data-year="0">今年</button>
                         <button type="button" class="adm-mini" data-year="1">明年</button>
-                        <input type="submit" value="上傳" class="adm-submit" />
                     </div>
+                    <button type="submit" class="adm-submit" ng-class="{ busy: busy.kpi }" style="margin-top:10px">
+                        <span ng-if="!busy.kpi"><i class="bi bi-upload"></i> 上傳</span>
+                        <span ng-if="busy.kpi"><span class="adm-spin"></span> 上傳中…</span>
+                    </button>
                 </form>
             </section>
+        }
 
-            @* ----- 年度行事曆目標 ----- *@
-            <section class="adm-section" data-cat="schedule" data-keywords="年度行事曆目標 累積進度 個人規劃簡報" style="animation-delay:.15s">
+        @* ----- 年度行事曆目標：更新累積進度 (Permissions.CanUpdateProgress) ----- *@
+        @if (canProgress)
+        {
+            <section class="adm-section" data-cat="schedule" data-keywords="年度行事曆目標 累積進度 上月進度" style="animation-delay:.15s">
                 <div class="adm-section-head">
                     <div class="adm-icon c-blue"><i class="bi bi-calendar2-week-fill"></i></div>
                     <div>
                         <h4>年度行事曆目標</h4>
-                        <small>重新計算進度、整理簡報資料夾</small>
+                        <small>每月一次：把目前進度存為「上月進度」</small>
                     </div>
                 </div>
-                <div class="adm-tiles">
-                    <button type="button" class="adm-tile t-blue" ng-click="UpdateAllPercentComplete()" data-toast="更新累積進度">
-                        <i class="bi bi-graph-up-arrow"></i>
+                <div class="adm-tiles adm-grow">
+                    <button type="button" class="adm-tile t-blue" ng-click="UpdateAllPercentComplete()" ng-class="{ busy: busy.progress }">
+                        <i class="bi bi-graph-up-arrow" ng-if="!busy.progress"></i>
+                        <i class="adm-spin" ng-if="busy.progress"></i>
                         <span>更新累積進度</span>
-                        <em>重算所有人完成率</em>
-                    </button>
-                    <button type="button" class="adm-tile t-violet" ng-click="UpdatePersonalPlan()" data-toast="更新個人規劃簡報">
-                        <i class="bi bi-easel2"></i>
-                        <span>更新個人規劃簡報</span>
-                        <em>搬移簡報到正確資料夾</em>
+                        <em>未完成項目的目前進度 → 上月進度</em>
                     </button>
                 </div>
             </section>
+        }
 
-            @* ----- 其他 / 資料工具 ----- *@
-            <section class="adm-section" data-cat="data" data-keywords="其他 資料工具 維護 通知 log sql" style="animation-delay:.2s">
+        @* ----- 開發者工具：One-time SQL (Permissions.CanRunOneTimeSql) ----- *@
+        @if (canSql)
+        {
+            <section class="adm-section" data-cat="dev" data-keywords="開發者工具 one-time sql 資料表 欄位" style="animation-delay:.2s">
                 <div class="adm-section-head">
-                    <div class="adm-icon c-amber"><i class="bi bi-tools"></i></div>
+                    <div class="adm-icon c-amber"><i class="bi bi-terminal-fill"></i></div>
                     <div>
-                        <h4>維護工具</h4>
-                        <small>通知紀錄與一次性資料表調整</small>
+                        <h4>開發者工具 <span class="adm-dev-badge">開發者</span></h4>
+                        <small>一次性資料表調整</small>
                     </div>
                 </div>
-                <div class="adm-tiles">
-                    <button type="button" class="adm-tile t-amber" ng-click="DeleteNotifyLog()" data-toast="刪除通知 Log 檔">
-                        <i class="bi bi-bell-slash"></i>
-                        <span>刪除通知 Log 檔</span>
-                        <em>清除通知紀錄</em>
-                    </button>
-                    <button type="button" class="adm-tile t-violet" ng-click="OneTimeSQL()" data-toast="One-time SQL">
-                        <i class="bi bi-terminal"></i>
+                <div class="adm-tiles adm-grow">
+                    <button type="button" class="adm-tile t-violet" ng-click="OneTimeSQL()" ng-class="{ busy: busy.sql }">
+                        <i class="bi bi-terminal" ng-if="!busy.sql"></i>
+                        <i class="adm-spin" ng-if="busy.sql"></i>
                         <span>One-time SQL</span>
-                        <em>一次性資料表調整</em>
+                        <em>目前：IssueV2 Project 加 finished 欄位</em>
                     </button>
                 </div>
             </section>
+        }
 
-            @* ----- 資料檢視（限系統管理員與 DbViewers 開發者名單，見 Models/Permissions.cs）----- *@
-            @if (TEEmployee.Models.Permissions.CanViewDb(Session))
-            {
-                <section class="adm-section wide" data-cat="data" data-keywords="資料檢視 開發者 檢視 userdb professiondb 員工 核心專業 搜尋" style="animation-delay:.22s">
-                    <div class="adm-section-head">
-                        <div class="adm-icon c-violet"><i class="bi bi-table"></i></div>
-                        <div>
-                            <h4>資料檢視 <span class="adm-dev-badge">開發者</span></h4>
-                            <small>檢視資料庫內容以便除錯（每次檢視都會留下存取紀錄）</small>
-                        </div>
+        @* ----- 資料檢視 UserDB (Permissions.CanViewDb，每次檢視都會寫存取紀錄) ----- *@
+        @if (canViewDb)
+        {
+            <section class="adm-section wide" data-cat="dev" data-keywords="資料檢視 開發者 檢視 userdb 員工 組織 搜尋" style="animation-delay:.22s">
+                <div class="adm-section-head">
+                    <div class="adm-icon c-violet"><i class="bi bi-table"></i></div>
+                    <div>
+                        <h4>資料檢視 <span class="adm-dev-badge">開發者</span></h4>
+                        <small>檢視 UserDB 以便除錯（每次檢視都會留下存取紀錄）</small>
                     </div>
-                    <div class="adm-tiles">
-                        <button type="button" class="adm-tile t-slate" ng-click="ReviewUserDB(); viewer = 'user'" data-toast="檢視 UserDB">
-                            <i class="bi bi-people"></i>
-                            <span>檢視 UserDB</span>
-                            <em>員工與組織資料</em>
-                        </button>
-                        <button type="button" class="adm-tile t-blue" ng-click="ReviewProfessionDB(); viewer = 'profession'" data-toast="檢視 ProfessionDB">
-                            <i class="bi bi-award"></i>
-                            <span>檢視 ProfessionDB</span>
-                            <em>核心專業項目與評分</em>
+                    <div class="adm-head-actions">
+                        <button type="button" class="adm-action" id="btnReviewUserDB" ng-click="ReviewUserDB()" ng-class="{ busy: busy.userdb }">
+                            <i class="bi bi-people" ng-if="!busy.userdb"></i>
+                            <i class="adm-spin" ng-if="busy.userdb"></i>
+                            檢視 UserDB
                         </button>
                     </div>
+                </div>
+                <div ng-if="viewer === 'user' && userDB">
+                    <div adm-data-table rows="userDB" title="user.db" on-close="$parent.viewer = null"></div>
+                </div>
+            </section>
+        }
 
-                    <div ng-if="viewer === 'user' && userDB">
-                        <div adm-data-table rows="userDB" title="user.db" on-close="$parent.viewer = null"></div>
-                    </div>
-                    <div ng-if="viewer === 'profession' && professionDB">
-                        <div adm-data-table rows="professionDB" title="profession.db" on-close="$parent.viewer = null"></div>
-                    </div>
-                </section>
-            }
-
-            @* ----- 資料庫重置（危險區）----- *@
+        @* ----- 資料庫重置（危險區，只有系統管理員）----- *@
+        @if (isAdmin)
+        {
             <section class="adm-section wide adm-danger" data-cat="danger" data-keywords="資料庫重置 危險區 刪除 自評表 核心專業 行事曆 升等規劃 工作紀錄 我要抱抱 kpi 群組規劃 個人規劃 人才資料庫 拓展專業培養 票選活動" style="animation-delay:.25s">
                 <div class="adm-section-head">
                     <div class="adm-icon c-rose"><i class="bi bi-exclamation-octagon-fill"></i></div>
                     <div>
                         <h4>資料庫重置</h4>
-                        <small>危險區：重置後資料無法復原，確認時需長按按鈕</small>
+                        <small>危險區（僅系統管理員）：重置後資料無法復原，確認時需長按按鈕</small>
                     </div>
                 </div>
                 <div class="adm-db-grid">
@@ -867,26 +926,24 @@
                     <button type="button" class="adm-db" data-toggle="modal" data-target="#exampleModal" ng-click="resetedDB = '票選活動'"><i class="bi bi-trophy"></i>票選活動</button>
                 </div>
             </section>
+        }
 
-            <div class="adm-section wide" id="admNoResult" style="display:none; text-align:center; color:#6b7280">
-                <div style="font-size:2.4rem">🔍</div>
-                找不到符合的功能，換個關鍵字試試看？
-            </div>
+        <div class="adm-section wide" id="admNoResult" style="display:none; text-align:center; color:#6b7280">
+            <div style="font-size:2.4rem">🔍</div>
+            找不到符合的功能，換個關鍵字試試看？
         </div>
-
-        @* ===== 右側：本頁操作紀錄 ===== *@
-        <aside class="adm-feed">
-            <h5><i class="bi bi-activity"></i> 本頁操作紀錄</h5>
-            <ul id="admFeed">
-                <li class="empty" id="admFeedEmpty"><span style="width:100%"><i class="bi bi-stars"></i>還沒有任何操作，點個按鈕試試吧！</span></li>
-            </ul>
-            <div class="adm-tip">
-                <i class="bi bi-lightbulb"></i>
-                部分動作（更新累積進度、刪除通知 Log、One-time SQL）的結果只會寫在瀏覽器 Console（F12）。
-            </div>
-        </aside>
     </div>
 
+    @* ===== 本頁操作紀錄（每個動作的實際結果）===== *@
+    <aside class="adm-feed">
+        <h5><i class="bi bi-activity"></i> 本頁操作紀錄</h5>
+        <ul id="admFeed">
+            <li class="empty" id="admFeedEmpty"><span><i class="bi bi-stars"></i>還沒有任何操作。每個動作的成功 / 失敗結果都會顯示在這裡與右下角。</span></li>
+        </ul>
+    </aside>
+
+    @if (isAdmin)
+    {
     @* ===== 重置確認視窗（長按確認）===== *@
     <div class="modal fade" id="exampleModal" tabindex="-1" role="dialog" aria-labelledby="exampleModalLabel" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered" role="document">
@@ -904,6 +961,7 @@
             </div>
         </div>
     </div>
+    }
 
     <div class="adm-toasts" id="admToasts" aria-live="polite"></div>
 </div>
@@ -920,36 +978,44 @@
             function pad(n) { return (n < 10 ? '0' : '') + n; }
             function nowText() { var d = new Date(); return pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds()); }
 
-            function toast(msg, danger) {
+            // 右下角通知：成功綠色、失敗紅色 (失敗停留較久)
+            function toast(title, msg, ok) {
                 var box = document.getElementById('admToasts');
                 if (!box) return;
                 var el = document.createElement('div');
-                el.className = 'adm-toast' + (danger ? ' danger' : '');
-                el.innerHTML = '<i class="bi ' + (danger ? 'bi-exclamation-triangle-fill' : 'bi-check-circle-fill') + '"></i><span></span>';
-                el.querySelector('span').textContent = msg;
+                el.className = 'adm-toast' + (ok ? '' : ' danger');
+                el.innerHTML = '<i class="bi ' + (ok ? 'bi-check-circle-fill' : 'bi-x-octagon-fill') + '"></i><span><b></b><span></span></span>';
+                el.querySelector('b').textContent = title;
+                el.querySelector('span span').textContent = msg;
                 box.appendChild(el);
-                setTimeout(function () { el.classList.add('out'); }, 2800);
-                setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 3150);
+                var stay = ok ? 3500 : 7000;
+                setTimeout(function () { el.classList.add('out'); }, stay);
+                setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, stay + 350);
             }
 
-            function log(action, danger) {
+            // 本頁操作紀錄
+            function log(action, ok, msg) {
                 var feed = document.getElementById('admFeed');
                 var empty = document.getElementById('admFeedEmpty');
                 if (!feed) return;
                 if (empty) empty.parentNode.removeChild(empty);
                 var li = document.createElement('li');
-                li.innerHTML = '<time></time><span></span>';
+                li.className = ok ? 'ok' : 'fail';
+                li.innerHTML = '<time></time><span><b></b> <span class="act"></span>：<span class="msg"></span></span>';
                 li.querySelector('time').textContent = nowText();
-                li.querySelector('span').textContent = (danger ? '⚠️ ' : '') + action;
+                li.querySelector('b').textContent = ok ? '✓ 成功' : '✗ 失敗';
+                li.querySelector('.act').textContent = action;
+                li.querySelector('.msg').textContent = msg;
                 feed.insertBefore(li, feed.firstChild);
                 count++;
                 var c = document.getElementById('admCount');
                 if (c) c.textContent = count;
             }
 
-            window.admNotify = function (action, danger) {
-                toast((danger ? '已送出重置：' : '已送出：') + action, danger);
-                log(action, danger);
+            // AdminCtrl.js 收到後端結果後呼叫：admResult('更新累積進度', true, '已更新…')
+            window.admResult = function (action, ok, message) {
+                toast(action, message, ok);
+                log(action, ok, message);
             };
 
             // ---------- 資料檢視表格（adm-data-table）：搜尋、排序、展開巢狀清單 ----------
@@ -1103,9 +1169,7 @@
                                 label.textContent = p < 1 ? '繼續按住… ' + Math.ceil((1 - p) * DURATION / 100) / 10 + 's' : '重置中！';
                                 if (p < 1) { raf = requestAnimationFrame(tick); return; }
                                 done = true;
-                                var name = attrs.holdLabel;
-                                scope.$apply(function () { scope.$eval(attrs.holdConfirm); });
-                                window.admNotify(name, true);
+                                scope.$apply(function () { scope.$eval(attrs.holdConfirm); });   // 結果由 AdminCtrl.js 顯示
                                 if (window.jQuery) jQuery('#exampleModal').modal('hide');
                                 $timeout(function () { done = false; reset(); }, 400);
                             }
@@ -1145,7 +1209,7 @@
                 clock();
                 setInterval(clock, 1000);
 
-                // ---------- 按鈕漣漪 + Toast ----------
+                // ---------- 按鈕漣漪 ----------
                 document.querySelectorAll('.adm-tile').forEach(function (btn) {
                     btn.addEventListener('click', function (e) {
                         var r = btn.getBoundingClientRect();
@@ -1157,7 +1221,6 @@
                         s.style.top = (e.clientY - r.top - size / 2) + 'px';
                         btn.appendChild(s);
                         setTimeout(function () { s.remove(); }, 650);
-                        if (btn.dataset.toast) window.admNotify(btn.dataset.toast);
                     });
                 });
 
@@ -1207,7 +1270,6 @@
                         var f = input.files && input.files[0];
                         zone.classList.toggle('has-file', !!f);
                         fname.textContent = f ? '📄 ' + f.name : fname.dataset.default;
-                        if (f && input.id === 'input') window.admNotify('匯入組織表（' + f.name + '）');
                     });
                 });
 
@@ -1218,11 +1280,6 @@
                         y.value = new Date().getFullYear() + parseInt(b.dataset.year, 10);
                         y.focus();
                     });
-                });
-                var kpiForm = document.getElementById('formKpiElem');
-                kpiForm.addEventListener('submit', function () {
-                    var f = document.getElementById('kpifilepicker').files[0];
-                    window.admNotify('上傳 KPI 檔' + (f ? '（' + f.name + '）' : ''));
                 });
             });
         })();

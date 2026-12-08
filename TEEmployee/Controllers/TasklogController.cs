@@ -186,29 +186,30 @@ namespace TEEmployee.Controllers
         {
             List<MonthlyRecordData> monthlyRecordData = JsonConvert.DeserializeObject<List<MonthlyRecordData>>(json); //反序列化
             List<string> ret = new List<string>();
+            // 沒有組織資料 (userExtra) 的員工，group 欄位是 null 而不是空字串，下面一律用 IsNullOrEmpty 判斷
             if (monthlyRecordData != null && monthlyRecordData.Count > 0)
             {
-                List<string> groups = monthlyRecordData.Where(x => x.User.group != "").Select(x => x.User.group).Distinct().OrderBy(x => x).ToList();
+                List<string> groups = monthlyRecordData.Where(x => x.User != null && !string.IsNullOrEmpty(x.User.group)).Select(x => x.User.group).Distinct().OrderBy(x => x).ToList();
                 foreach (string group in groups)
                 {
                     ret.Add(group);
                 }
-                groups = monthlyRecordData.Where(x => x.User.group_one != "").Select(x => x.User.group_one).Distinct().OrderBy(x => x).ToList();
+                groups = monthlyRecordData.Where(x => x.User != null && !string.IsNullOrEmpty(x.User.group_one)).Select(x => x.User.group_one).Distinct().OrderBy(x => x).ToList();
                 foreach (string group in groups)
                 {
                     ret.Add(group);
                 }
-                groups = monthlyRecordData.Where(x => x.User.group_two != "").Select(x => x.User.group_two).Distinct().OrderBy(x => x).ToList();
+                groups = monthlyRecordData.Where(x => x.User != null && !string.IsNullOrEmpty(x.User.group_two)).Select(x => x.User.group_two).Distinct().OrderBy(x => x).ToList();
                 foreach (string group in groups)
                 {
                     ret.Add(group);
                 }
-                groups = monthlyRecordData.Where(x => x.User.group_three != "").Select(x => x.User.group_three).Distinct().OrderBy(x => x).ToList();
+                groups = monthlyRecordData.Where(x => x.User != null && !string.IsNullOrEmpty(x.User.group_three)).Select(x => x.User.group_three).Distinct().OrderBy(x => x).ToList();
                 foreach (string group in groups)
                 {
                     ret.Add(group);
                 }
-                groups = monthlyRecordData.Where(x => x.User.group_four != "").Select(x => x.User.group_four).Distinct().OrderBy(x => x).ToList();
+                groups = monthlyRecordData.Where(x => x.User != null && !string.IsNullOrEmpty(x.User.group_four)).Select(x => x.User.group_four).Distinct().OrderBy(x => x).ToList();
                 foreach (string group in groups)
                 {
                     ret.Add(group);
@@ -241,12 +242,13 @@ namespace TEEmployee.Controllers
             }
             else
             {
-                ret = monthlyRecordData.Where(x =>
-                x.User.group.Equals(groupName) ||
-                x.User.group_one.Equals(groupName) ||
-                x.User.group_two.Equals(groupName) ||
-                x.User.group_three.Equals(groupName) ||
-                x.User.group_four.Equals(groupName)).ToList();
+                // 沒有組織資料 (userExtra) 的員工，group 欄位是 null，用 string.Equals 避免 NullReferenceException
+                ret = monthlyRecordData.Where(x => x.User != null && (
+                string.Equals(x.User.group, groupName) ||
+                string.Equals(x.User.group_one, groupName) ||
+                string.Equals(x.User.group_two, groupName) ||
+                string.Equals(x.User.group_three, groupName) ||
+                string.Equals(x.User.group_four, groupName))).ToList();
             }
 
             return Json(ret);

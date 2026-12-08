@@ -289,14 +289,19 @@ app.controller('FillinCtrl', ['$scope', '$window', 'appService', '$rootScope', '
             // don't add '/' before MVC controller
             let response = await fetch('GKpi/UploadKpiFile', {
                 method: 'POST',
-                body: new FormData(formKpiElem)
+                body: new FormData(formKpiElem),
+                headers: { 'X-Requested-With': 'XMLHttpRequest' }
             });
 
-            let result = await response.json();
-
-            alert(result);
-
-            $window.location.reload()
+            // 後端回傳 { ok, message } (2026-12 起)；舊版回傳字串
+            let result = await response.json().catch(() => null);
+            if (result && typeof result === 'object' && 'message' in result) {
+                alert((result.ok ? '✓ ' : '✗ ') + result.message);
+                if (result.ok) $window.location.reload();
+            } else {
+                alert(result === null ? '上傳失敗：伺服器沒有回應結果' : result);
+                $window.location.reload();
+            }
         };
 
     }   

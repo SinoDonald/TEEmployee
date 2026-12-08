@@ -72,7 +72,7 @@ function pickRoles(users: TestUser[]): Partial<Record<RoleKey, TestUser>> {
   const anyMgr = (u: TestUser) => u.department_manager || u.group_manager || isSub(u);
   const hasGroup = (u: TestUser) => !!(u.group && u.group_one);
   // 「一般員工」不能帶任何特殊權限
-  const special = (u: TestUser) => u.isAdmin || u.isForumAdmin || !!u.isTalentEditor || !!u.isWishHandler || !!u.isAdminPageUser || !!u.isFacilityManager || !!u.isDbViewer;
+  const special = (u: TestUser) => u.isAdmin || u.isForumAdmin || !!u.isTalentEditor || !!u.isWishHandler || !!u.isAdminPageUser || !!u.isFacilityManager || !!u.isDbViewer || !!u.isAdminOperator;
   const valid = users.filter((u) => u.empno && u.name);
 
   const roles: Partial<Record<RoleKey, TestUser>> = {};
@@ -90,7 +90,9 @@ function pickRoles(users: TestUser[]): Partial<Record<RoleKey, TestUser>> {
   // 人才培育儲存：TalentEditor 名單已移除，改為部門主管 (DevTools 的 isTalentEditor = department_manager)
   roles.talentEditor = byEnv('talentEditor') || valid.find((u) => !!u.isTalentEditor);
   // 管理頁使用者：挑不在 DbViewers 名單的人，才能測「不能檢視全體員工資料」
-  roles.adminPageUser = byEnv('adminPageUser') || valid.find((u) => !!u.isAdminPageUser && !u.isAdmin && !u.isDbViewer);
+  roles.adminPageUser = byEnv('adminPageUser') || valid.find((u) => !!u.isAdminPageUser && !u.isAdmin && !u.isDbViewer && !u.isAdminOperator);
   roles.dbViewer = byEnv('dbViewer') || valid.find((u) => !!u.isDbViewer && !u.isAdmin);
+  // 管理頁操作者 (AdminOperators，例：6846)：只能匯入組織表、上傳 KPI
+  roles.adminOperator = byEnv('adminOperator') || valid.find((u) => !!u.isAdminOperator && !u.isAdmin && !u.isDbViewer);
   return roles;
 }

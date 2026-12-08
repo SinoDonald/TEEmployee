@@ -504,8 +504,15 @@ app.controller('EditCtrl', ['$scope', '$window', 'appService', '$rootScope', '$q
     $scope.ctrl.datepicker = moment().locale('zh-tw').format('YYYY-MM');
     /*$scope.ctrl.datepicker = "";*/
 
-    // 匯入資料：預設帶入上個月，使用者可自行選擇其他月份 <-- 培文
+    // 匯入資料：預設帶入「目前填寫月份」的上個月，使用者可自行選擇其他月份 <-- 培文
     $scope.ctrl.importDatepicker = moment().add(-1, 'months').locale('zh-tw').format('YYYY-MM');
+
+    // 開啟匯入資料彈窗時，依畫面上的年月份重新設定預設值 (例: 填寫 2026-03 → 預設 2026-02)
+    $scope.SetImportDefaultMonth = () => {
+        const current = moment($scope.ctrl.datepicker, 'YYYY-MM');
+        const base = current.isValid() ? current : moment();
+        $scope.ctrl.importDatepicker = base.add(-1, 'months').locale('zh-tw').format('YYYY-MM');
+    };
 
     const date = new Date();
     const [month, year] = [date.getMonth(), date.getFullYear()];
@@ -650,24 +657,30 @@ app.controller('EditCtrl', ['$scope', '$window', 'appService', '$rootScope', '$q
 
         //let promiseA = new Promise((resolve, reject) => { });
         //let promiseB = new Promise((resolve, reject) => { });
+        // 修正：先刪除、再新增/更新（依序執行，不可同時送出）。
+        // ProjectTask.id 沒有 AUTOINCREMENT，刪掉最大 id 後，新增的資料會重用同一個 id；
+        // 若刪除與新增同時送出，刪除可能把剛新增的資料一起刪掉。
+        const idsToDelete = $scope.deletedIds.slice();
+
         let promiseA = Promise.resolve('a');
-        let promiseB = Promise.resolve('b');
-
-        if ($scope.deletedIds.length !== 0) {
-            promiseA = appService.DeleteProjectTask($scope.deletedIds)
+        if (idsToDelete.length !== 0) {
+            promiseA = appService.DeleteProjectTask(idsToDelete)
                 .then((ret) => {
-
+                    // 刪除完成後清空，避免切換月份再儲存時重複刪除
+                    $scope.deletedIds = $scope.deletedIds.filter(id => idsToDelete.indexOf(id) < 0);
                 })
                 .catch((ret) => { alert('Error'); }
                 );
         }
 
-        if (projectTasks.length !== 0) {
-            promiseB = appService.UpdateProjectTask(projectTasks)
-                .then((ret) => { })
-                .catch((ret) => { alert('Error'); }
-                );
-        }
+        let promiseB = promiseA.then(() => {
+            if (projectTasks.length !== 0) {
+                return appService.UpdateProjectTask(projectTasks)
+                    .then((ret) => { })
+                    .catch((ret) => { alert('Error'); }
+                    );
+            }
+        });
 
         //$scope.GetTasklogData();
 
@@ -676,7 +689,7 @@ app.controller('EditCtrl', ['$scope', '$window', 'appService', '$rootScope', '$q
         //    $scope.succeed = false;
         //}, 2000);
 
-        $q.all([promiseA, promiseB]).then((ret) => {
+        $q.when(promiseB).then((ret) => {
 
             $scope.GetTasklogData();
 
@@ -705,6 +718,9 @@ app.controller('EditCtrl', ['$scope', '$window', 'appService', '$rootScope', '$q
         let yymm = `${Number($scope.ctrl.datepicker.slice(0, 4)) - 1911}${$scope.ctrl.datepicker.slice(5, 7)}`;
         $scope.selectedMonth = $scope.ctrl.datepicker.slice(5, 7);
         appService.GetTasklogData({ yymm: yymm }).then((ret) => {
+
+            // 重新載入資料（含切換月份）時，清空尚未儲存的刪除清單，避免刪到其他月份的資料
+            $scope.deletedIds = [];
 
             //$scope.ptdata = ret.data;
             $scope.projects = [];
@@ -812,6 +828,7 @@ app.controller('EditCtrl', ['$scope', '$window', 'appService', '$rootScope', '$q
 
         // 撈取本月與使用者所選匯入月份的資料
         appService.GetLastMonthData({ yymm: yymm, importYymm: importYymm }).then((ret) => {
+            $scope.deletedIds = [];
             $scope.projects = [];
             const projectItems = ret.data.ProjectItems;
             const projectTasks = ret.data.ProjectTasks;

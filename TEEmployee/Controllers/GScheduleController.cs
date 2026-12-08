@@ -221,18 +221,6 @@ namespace TEEmployee.Controllers
             foreach (User userManager in userManagers) { notifyService.UpdateDatabase(userManager.empno, 6, "1"); }
             return Json(ret);
         }
-        /// <summary>
-        /// 更新個人規劃簡報, 搬移簡報到最近的資料夾內, 並移除錯誤的資料夾(undefined)
-        /// </summary>
-        /// <returns></returns>
-        [HttpPost]
-        public JsonResult UpdatePersonalPlan()
-        {
-            if (!Permissions.IsAdmin(Session)) return Json(false); // 限系統管理員
-
-            var ret = _service.UpdatePersonalPlan();
-            return Json(ret);
-        }
 
         ///// <summary>
         ///// 上傳個人規劃PDF

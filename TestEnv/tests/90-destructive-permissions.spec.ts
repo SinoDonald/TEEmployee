@@ -50,6 +50,32 @@ test.describe('一般員工不能執行清空 / 重建資料的 API', () => {
   }
 });
 
+test.describe('管理頁：非管理員只能用自己被開放的功能', () => {
+  // 開發者 (DbViewers)：可更新累積進度、One-time SQL，但不能重置資料庫
+  // 管理頁操作者 (AdminOperators)：只能匯入組織表、上傳 KPI
+  const resetApis = ['Forum/DeleteAll', 'GKpi/DeleteAll', 'GSchedule/DeleteAll', 'Talent/DeleteTalent'];
+
+  test('管理頁操作者：不能重置資料庫、不能更新累積進度、不能執行 One-time SQL', async () => {
+    const u = requireRole('adminOperator');
+    const api = await apiAs(u.empno);
+    for (const url of [...resetApis, 'Home/UpdateAllPercentComplete', 'IssueV2/AlterTableAddProjectFinishedColumn']) {
+      const r = await post(api, url);
+      expect(wasDenied(r), `管理頁操作者 ${u.empno} 呼叫 ${url} 沒有被拒絕：${r.text.slice(0, 150)}`).toBe(true);
+    }
+    await api.dispose();
+  });
+
+  test('開發者 (非管理員)：不能重置資料庫', async () => {
+    const u = requireRole('dbViewer');
+    const api = await apiAs(u.empno);
+    for (const url of resetApis) {
+      const r = await post(api, url);
+      expect(wasDenied(r), `開發者 ${u.empno} 呼叫 ${url} 沒有被拒絕：${r.text.slice(0, 150)}`).toBe(true);
+    }
+    await api.dispose();
+  });
+});
+
 test.describe('不能修改 / 刪除別人的資料', () => {
   test('公用裝置預約：不能刪除別人建立的預約 Facility/Delete', async () => {
     const emp = requireRole('employee2');

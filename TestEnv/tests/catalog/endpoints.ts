@@ -119,7 +119,6 @@ export const READ_ENDPOINTS: EndpointDef[] = [
 /** 一般員工不應取得的資料 */
 export const ADMIN_ONLY_READS: EndpointDef[] = [
   { url: 'Home/ReviewUserDB', note: '全體員工資料 (含電話、Email)' },
-  { url: 'Home/ReviewProfessionDB', note: '專業盤點資料庫' },
   { url: 'Promotion/GetAll', note: '全體員工升等資料 (含績效)' },
   { url: 'Assessment/GetAllResponses', note: '全體員工自評內容' },
 ];
@@ -142,7 +141,9 @@ export const DESTRUCTIVE_ENDPOINTS: EndpointDef[] = [
   { url: 'Promotion/DeleteAll', note: '清空升等資料與附件' },
   { url: 'Tasklog/DeleteAll', note: '清空工作紀錄' },
   { url: 'Talent/DeleteTalent', note: '刪除人才資料庫' },
-  { url: 'Home/DeleteNotifyLog', note: '刪除通知記錄' },
+  { url: 'Home/UpdateAllPercentComplete', note: '更新累積進度 (覆寫全部上月進度)' },
+  { url: 'GKpi/UploadKpiFile', data: { year: String(YEAR) }, note: '上傳 KPI 檔' },
+  { url: 'IssueV2/AlterTableAddProjectFinishedColumn', note: 'One-time SQL (修改資料表)' },
   { url: 'Home/CreateMonthlyRecord', data: { yymm: ROC_YYMM }, note: '建立每月工作紀錄' },
   { url: 'Home/UpdateUser', note: '重新匯入員工資料' },
   { url: 'Home/InsertProjectItem', note: '匯入計畫項目' },

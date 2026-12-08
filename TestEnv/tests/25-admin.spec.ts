@@ -1,7 +1,12 @@
 /**
  * 25 管理頁 Admin（2026-11 新版 UI）
- *   - 資料檢視（開發者）：UserDB / ProfessionDB 改成表格，限 Admin 與 DbViewers 名單
- *   - 下載 UserDB / ProfessionDB 已移除
+ *   - 依權限顯示功能 (2026-12-08)：
+ *       Admin           全部 (含資料庫重置)
+ *       DbViewers 開發者 匯入組織表、上傳 KPI、更新累積進度、One-time SQL、資料檢視
+ *       AdminOperators   匯入組織表、上傳 KPI
+ *       AdminPageUsers   匯入組織表
+ *   - 每個動作都顯示後端回傳的成功 / 失敗訊息 (右下角 + 本頁操作紀錄)
+ *   - 已移除：下載 UserDB / ProfessionDB、檢視 ProfessionDB、更新個人規劃簡報、刪除通知 Log 檔
  *
  * 只跑這支：.\scripts\Run-Tests.ps1 -Only 25-admin -Restart
  *
@@ -34,13 +39,13 @@ function pickAdminPageOnly(): TestUser | null {
   return getRole('adminPageUser') || loadRoles().users.find((x) => !!x.isAdminPageUser && !x.isAdmin && !x.isDbViewer) || null;
 }
 
-/** 開啟「資料檢視」表格，回傳表格 locator */
-async function openViewer(page: Page, which: 'UserDB' | 'ProfessionDB') {
+/** 開啟「資料檢視」UserDB 表格，回傳表格 locator */
+async function openViewer(page: Page) {
   const [res] = await Promise.all([
-    page.waitForResponse((r) => new RegExp(`Home/Review${which}`, 'i').test(r.url())),
-    page.locator('.adm-tile', { hasText: `檢視 ${which}` }).click(),
+    page.waitForResponse((r) => /Home\/ReviewUserDB/i.test(r.url())),
+    page.locator('#btnReviewUserDB').click(),
   ]);
-  expect(res.status(), `Home/Review${which} 回應錯誤`).toBe(200);
+  expect(res.status(), 'Home/ReviewUserDB 回應錯誤').toBe(200);
   const table = page.locator('.adm-dt');
   await expect(table).toBeVisible();
   return table;
@@ -70,7 +75,7 @@ test.describe('管理頁 Admin｜系統管理員', () => {
     // 中文正常 (Admin.cshtml 若沒有 BOM，會變成亂碼或「剖析器錯誤」)
     expect(html, '頁面中文出現亂碼 (.cshtml 可能沒存成 UTF-8 with BOM)').not.toMatch(/\uFFFD|剖析器錯誤|Parser Error|Unterminated string/);
     await expect(page.locator('.adm-hero h2')).toContainText(admin.name);
-    for (const t of ['帳號管理', '自評表與考核', '年度行事曆目標', '維護工具', '資料檢視', '資料庫重置', '本頁操作紀錄']) {
+    for (const t of ['帳號管理', '自評表與考核', '年度行事曆目標', '開發者工具', '資料檢視', '資料庫重置', '本頁操作紀錄']) {
       // 只找管理頁內容區 (上方選單也有「自評表與考核」等同名項目，但收合時是隱藏的)
       await expect(page.locator('.adm').getByText(t, { exact: false }).first(), `找不到「${t}」區塊`).toBeVisible();
     }
@@ -80,12 +85,41 @@ test.describe('管理頁 Admin｜系統管理員', () => {
     await expect(page.locator('#admGreeting')).not.toHaveText('你好');
   });
 
-  test('下載 UserDB / ProfessionDB 按鈕已移除', async () => {
+  test('已移除的按鈕：下載 DB、檢視 ProfessionDB、更新個人規劃簡報、刪除通知 Log 檔', async () => {
     requireRole('admin');
     await page.goto('/Home/Admin');
     await settle(page);
     await expect(page.locator('a[href*="DownloadUserDB"], a[href*="DownloadProfessionDB"]')).toHaveCount(0);
-    await expect(page.getByText('下載 UserDB')).toHaveCount(0);
+    for (const t of ['下載 UserDB', '檢視 ProfessionDB', '更新個人規劃簡報', '刪除通知 Log 檔']) {
+      await expect(page.locator('.adm').getByText(t), `「${t}」應已移除`).toHaveCount(0);
+    }
+  });
+
+  test('執行結果一定會顯示：失敗訊息 (攔截 API，不會真的更新)', async () => {
+    requireRole('admin');
+    await page.goto('/Home/Admin');
+    await settle(page);
+
+    // KPI：沒選檔案 → 前端直接提示，不送出
+    await page.locator('#formKpiElem button[type=submit]').click();
+    await expect(page.locator('#admFeed li').first()).toContainText('請先選擇 KPI 檔');
+    await expect(page.locator('.adm-toast.danger').first()).toBeVisible();
+
+    // 更新累積進度：後端回「權限不足」→ 畫面顯示失敗與原因
+    await page.route(/Home\/UpdateAllPercentComplete/i, (route) =>
+      route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: false, message: '權限不足：測試訊息' }) }));
+    await page.locator('.adm-tile', { hasText: '更新累積進度' }).click();
+    await expect(page.locator('#admFeed li').first()).toContainText('權限不足：測試訊息');
+    await expect(page.locator('#admFeed li').first()).toHaveClass(/fail/);
+
+    // 成功時顯示成功
+    await page.unroute(/Home\/UpdateAllPercentComplete/i);
+    await page.route(/Home\/UpdateAllPercentComplete/i, (route) =>
+      route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, message: '已更新累積進度 (測試)' }) }));
+    await page.locator('.adm-tile', { hasText: '更新累積進度' }).click();
+    await expect(page.locator('#admFeed li').first()).toContainText('已更新累積進度 (測試)');
+    await expect(page.locator('#admFeed li').first()).toHaveClass(/ok/);
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
   });
 
   test('搜尋與分類篩選', async () => {
@@ -116,8 +150,8 @@ test.describe('管理頁 Admin｜系統管理員', () => {
     await expect(visible()).toHaveCount(1);
     await expect(visible().first()).toHaveAttribute('data-cat', 'danger');
 
-    // 「資料工具」= 維護工具 + 資料檢視
-    await page.locator('.adm-pill[data-cat="data"]').click();
+    // 「開發者工具」= One-time SQL + 資料檢視
+    await page.locator('.adm-pill[data-cat="dev"]').click();
     await expect(visible()).toHaveCount(2);
 
     await page.locator('.adm-pill[data-cat="all"]').click();
@@ -140,7 +174,7 @@ test.describe('管理頁 Admin｜系統管理員', () => {
     await page.goto('/Home/Admin');
     await settle(page);
 
-    const table = await openViewer(page, 'UserDB');
+    const table = await openViewer(page);
     await expect(table.locator('.adm-dt-title')).toContainText('user.db');
     const rows = table.locator('tr.dt-row');
     await expect(rows.first(), '管理員檢視 UserDB 應顯示資料').toBeVisible();
@@ -172,27 +206,6 @@ test.describe('管理頁 Admin｜系統管理員', () => {
     // 關閉
     await table.locator('.adm-dt-close').click();
     await expect(page.locator('.adm-dt')).toHaveCount(0);
-  });
-
-  test('資料檢視 ProfessionDB：表格有資料、巢狀清單可展開', async () => {
-    requireRole('admin');
-    await page.goto('/Home/Admin');
-    await settle(page);
-
-    const table = await openViewer(page, 'ProfessionDB');
-    await expect(table.locator('.adm-dt-title')).toContainText('profession.db');
-    const rows = table.locator('tr.dt-row');
-    if ((await rows.count()) === 0) {
-      test.info().annotations.push({ type: '提醒', description: '測試資料的 ProfessionDB 沒有資料，只檢查表格能開啟' });
-      return;
-    }
-    const nest = table.locator('.nest-btn').first();
-    if (await nest.count()) {
-      await nest.click();
-      await expect(table.locator('tr.nest-row').first()).toBeVisible();
-      await nest.click();
-      await expect(table.locator('tr.nest-row')).toHaveCount(0);
-    }
   });
 
   test('資料庫重置：短按不會執行，長按 1.5 秒才送出 (已攔截，不會真的刪除)', async () => {
@@ -267,7 +280,14 @@ test.describe('管理頁 Admin｜DbViewers (開發者，不是 Admin)', () => {
     await openAndCheck(page, monitor, '/Home/Admin', '[DbViewers] 管理頁');
     expect(page.url(), '被導離管理頁').toMatch(/\/Home\/Admin/i);
 
-    const table = await openViewer(page, 'UserDB');
+    // 開發者看得到：匯入組織表、KPI、累積進度、One-time SQL、資料檢視；看不到資料庫重置
+    for (const t of ['帳號管理', '自評表與考核', '年度行事曆目標', '開發者工具', '資料檢視']) {
+      await expect(page.locator('.adm').getByText(t).first(), `開發者應看得到「${t}」`).toBeVisible();
+    }
+    await expect(page.locator('.adm-danger'), '開發者不應看到資料庫重置').toHaveCount(0);
+    await expect(page.locator('#exampleModal'), '開發者頁面不應有重置確認視窗').toHaveCount(0);
+
+    const table = await openViewer(page);
     await expect(table.locator('tr.dt-row').first(), 'DbViewers 檢視 UserDB 應有資料').toBeVisible();
 
     const who2 = await (await context.request.get('/DevTools/WhoAmI')).json();
@@ -277,14 +297,20 @@ test.describe('管理頁 Admin｜DbViewers (開發者，不是 Admin)', () => {
 });
 
 test.describe('管理頁 Admin｜只在 AdminPageUsers (不是 Admin、不是 DbViewers)', () => {
-  test('可進管理頁，但看不到「資料檢視」，API 也拿不到資料', async ({ browser }) => {
+  test('可進管理頁，只看得到「匯入組織表」，API 也拿不到資料', async ({ browser }) => {
     const u = pickAdminPageOnly();
     test.skip(!u, '目前沒有「只在 AdminPageUsers」的人 (開發機 7291、7596 同時也是 DbViewers)，略過');
 
     const context = await browser.newContext();
     const { page, monitor } = await openAdmin(context, u!);
     await openAndCheck(page, monitor, '/Home/Admin', '[AdminPageUsers] 管理頁');
-    await expect(page.locator('.adm-tile', { hasText: '檢視 UserDB' })).toHaveCount(0);
+    await expect(page.locator('#btnReviewUserDB')).toHaveCount(0);
+    await expect(page.locator('#orgDrop'), 'AdminPageUsers 應看得到匯入組織表').toBeVisible();
+    for (const sel of ['#formKpiElem', '.adm-danger', '#exampleModal']) {
+      await expect(page.locator(sel), `AdminPageUsers 不應看到 ${sel}`).toHaveCount(0);
+    }
+    await expect(page.locator('.adm-tile', { hasText: '更新累積進度' })).toHaveCount(0);
+    await expect(page.locator('.adm-tile', { hasText: 'One-time SQL' })).toHaveCount(0);
     await context.close();
 
     const api = await apiAs(u!.empno);
@@ -295,8 +321,32 @@ test.describe('管理頁 Admin｜只在 AdminPageUsers (不是 Admin、不是 Db
   });
 });
 
+test.describe('管理頁 Admin｜管理頁操作者 (AdminOperators，例：6846)', () => {
+  test('只看得到「匯入組織表」「上傳 KPI」', async ({ browser }) => {
+    const u = getRole('adminOperator');
+    test.skip(!u, '找不到 AdminOperators 名單上的人 (User.db 沒有 6846)');
+    test.info().annotations.push({ type: '身分', description: describeUser(u!) });
+
+    const context = await browser.newContext();
+    const { page, monitor } = await openAdmin(context, u!);
+    await openAndCheck(page, monitor, '/Home/Admin', '[AdminOperators] 管理頁');
+    expect(page.url(), '被導離管理頁').toMatch(/\/Home\/Admin/i);
+
+    await expect(page.locator('#orgDrop')).toBeVisible();
+    await expect(page.locator('#formKpiElem')).toBeVisible();
+    await expect(page.locator('#admSections > section'), '應只有 2 張功能卡片').toHaveCount(2);
+    for (const sel of ['#btnReviewUserDB', '.adm-danger', '#exampleModal']) {
+      await expect(page.locator(sel), `管理頁操作者不應看到 ${sel}`).toHaveCount(0);
+    }
+    await expect(page.locator('.adm-tile', { hasText: '更新累積進度' })).toHaveCount(0);
+    await expect(page.locator('.adm-tile', { hasText: 'One-time SQL' })).toHaveCount(0);
+    await expect(page.locator('.adm-pill'), '分類按鈕只有：全部、帳號、考核').toHaveCount(3);
+    await context.close();
+  });
+});
+
 test.describe('管理頁 Admin｜一般員工', () => {
-  test('直接開網址進不了管理頁；也拿不到 UserDB / ProfessionDB', async () => {
+  test('直接開網址進不了管理頁；也拿不到 UserDB', async () => {
     const emp = requireRole('employee');
     const api = await apiAs(emp.empno);
 
@@ -304,7 +354,7 @@ test.describe('管理頁 Admin｜一般員工', () => {
     const text = await r.text();
     expect(r.status() === 200 && /AdminCtrl/.test(text), '一般員工可以開啟管理頁').toBe(false);
 
-    for (const url of ['Home/ReviewUserDB', 'Home/ReviewProfessionDB']) {
+    for (const url of ['Home/ReviewUserDB']) {
       const res = await api.post(url, { data: {} });
       const j = await res.json().catch(() => null);
       expect(Array.isArray(j) ? j.length : 0, `一般員工可以從 ${url} 拿到資料`).toBe(0);

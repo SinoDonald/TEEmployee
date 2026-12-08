@@ -180,16 +180,41 @@ test.describe('權限｜Web.config 名單', () => {
     await api.dispose();
   });
 
-  test('DbViewers (開發者)：可檢視 UserDB / ProfessionDB，但沒有其他管理員權限', async () => {
+  test('DbViewers (開發者)：可檢視 UserDB，但沒有其他管理員權限', async () => {
     const u = requireRole('dbViewer');
     const api = await apiAs(u.empno);
-    for (const url of ['Home/ReviewUserDB', 'Home/ReviewProfessionDB']) {
+    for (const url of ['Home/ReviewUserDB']) {
       const r = await post(api, url);
       expectOk(r, url);
       expect(Array.isArray(r.json) && r.json.length > 0, `DbViewers 檢視 ${url} 沒有拿到資料`).toBe(true);
     }
     const who = await (await api.get('DevTools/WhoAmI')).json();
     expect(who.Admin, 'DbViewers 不應因此取得管理員身分').toBeFalsy();
+    await api.dispose();
+  });
+
+  test('已移除的功能：檢視 ProfessionDB、刪除通知 Log、更新個人規劃簡報（管理員也呼叫不到）', async () => {
+    const admin = requireRole('admin');
+    const api = await apiAs(admin.empno);
+    for (const url of ['Home/ReviewProfessionDB', 'Home/DeleteNotifyLog', 'GSchedule/UpdatePersonalPlan']) {
+      const r = await post(api, url);
+      expect(r.status, `${url} 應已移除 (404)，實際 HTTP ${r.status}`).toBe(404);
+    }
+    await api.dispose();
+  });
+
+  test('管理頁操作者 (AdminOperators)：可進管理頁，但不能檢視 UserDB、沒有管理員身分', async () => {
+    const u = requireRole('adminOperator');
+    const api = await apiAs(u.empno);
+    const page = await get(api, 'Home/Admin');
+    expect(page.status === 200 && /AdminCtrl/.test(page.text), `管理頁操作者 ${u.empno} 進不了管理頁`).toBe(true);
+    expect(/匯入組織表/.test(page.text) && /上傳 KPI/.test(page.text), '管理頁操作者應看得到「匯入組織表」「上傳 KPI」').toBe(true);
+    // 只看畫面內容：<style>、<script> 裡的程式註解也會出現這些字 (例如 CSS 註解「資料庫重置」)，不代表按鈕有顯示
+    const visibleHtml = page.text.replace(/<style[\s\S]*?<\/style>/gi, '').replace(/<script[\s\S]*?<\/script>/gi, '');
+    expect(/更新累積進度|One-time SQL|資料庫重置|btnReviewUserDB/.test(visibleHtml), '管理頁操作者不應看到累積進度 / One-time SQL / 資料檢視 / 資料庫重置').toBe(false);
+    expect(wasDenied(await post(api, 'Home/ReviewUserDB')), '管理頁操作者不應能讀取全體員工資料').toBe(true);
+    const who = await (await api.get('DevTools/WhoAmI')).json();
+    expect(who.Admin, '管理頁操作者不應因此取得管理員身分').toBeFalsy();
     await api.dispose();
   });
 

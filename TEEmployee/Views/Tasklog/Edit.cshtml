@@ -51,7 +51,7 @@
     <header>
         <div class="form-group d-flex justify-content-between">
             <h2>@ViewBag.Title <font size="6" color="orange">({{selectedMonth}}月)</font></h2>
-            <button type="button" class="btn btn-warning btn-lg mr-2" name="GetLastMonthData" data-toggle="modal" data-target="#importDataModal">
+            <button type="button" class="btn btn-warning btn-lg mr-2" name="GetLastMonthData" data-toggle="modal" data-target="#importDataModal" ng-click="SetImportDefaultMonth()">
                 <span>匯入資料</span>
             </button>
         </div>

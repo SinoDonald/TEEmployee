@@ -97,6 +97,7 @@ namespace TEEmployee.Controllers
                 isAdminPageUser = Permissions.InList("AdminPageUsers", u.empno),
                 isFacilityManager = Permissions.InList("FacilityManagers", u.empno),
                 isDbViewer = Permissions.InList("DbViewers", u.empno),
+                isAdminOperator = Permissions.InList("AdminOperators", u.empno),
                 roleLabel = RoleLabel(u),
             }).ToList();
 
@@ -175,7 +176,8 @@ namespace TEEmployee.Controllers
             if (Permissions.InList("WishHandler", u.empno)) tags.Add("許願池處理人");
             if (Permissions.InList("AdminPageUsers", u.empno)) tags.Add("管理頁使用者");
             if (Permissions.InList("FacilityManagers", u.empno)) tags.Add("公用裝置管理員");
-            if (Permissions.InList("DbViewers", u.empno)) tags.Add("開發者(資料檢視)");
+            if (Permissions.InList("DbViewers", u.empno)) tags.Add("開發者");
+            if (Permissions.InList("AdminOperators", u.empno)) tags.Add("管理頁操作者");
             if (tags.Count == 0) tags.Add("一般員工");
             return string.Join("、", tags);
         }

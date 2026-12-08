@@ -95,25 +95,13 @@ app.service('appService', ['$http', function ($http) {
         return $http.post('Talent/DeleteTalent', o);
     };
 
-    // 更新個人規劃簡報
-    this.UpdatePersonalPlan = function (o) {
-        return $http.post('GSchedule/UpdatePersonalPlan', o);
-    };
     // 更新通知
     this.UpdateNotify = function (o) {
         return $http.post('Home/UpdateNotify', o);
     };
-    // 刪除通知Log檔
-    this.DeleteNotifyLog = function (o) {
-        return $http.post('Home/DeleteNotifyLog', o);
-    };
     // 檢視user.db
     this.ReviewUserDB = (o) => {
         return $http.post('Home/ReviewUserDB', o);
-    };
-    // 檢視profession.db
-    this.ReviewProfessionDB = (o) => {
-        return $http.post('Home/ReviewProfessionDB', o);
     };
     //// 人才培訓資料庫
     //this.TalentUpdate = function (o) {
@@ -141,460 +129,242 @@ app.service('appService', ['$http', function ($http) {
 
 app.controller('AdminCtrl', ['$scope', '$window', 'appService', '$rootScope', function ($scope, $window, appService, $rootScope) {
 
-    $scope.InsertProjectItem = () => {
+    // ======================================================================
+    // 共用：顯示執行結果（成功 / 失敗原因 / 權限不足）
+    //   後端新版 API 回傳 { ok, message }；舊版 API 回傳 true / false
+    //   window.admResult 定義在 Admin.cshtml (Toast + 本頁操作紀錄)，沒有時改用 alert
+    // ======================================================================
+    function showResult(action, ok, message) {
+        if (typeof $window.admResult === 'function') $window.admResult(action, ok, message);
+        else alert((ok ? '✓ ' : '✗ ') + action + '：' + message);
+    }
 
-        appService.InsertProjectItem({})
+    function parseResult(data, okText, failText) {
+        if (data && typeof data === 'object' && 'ok' in data) {
+            return { ok: !!data.ok, message: data.message || (data.ok ? okText : failText) };
+        }
+        if (data === true || data === 'True' || data === 'true') return { ok: true, message: okText };
+        if (data === false || data === 'False' || data === 'false' || data === null || data === undefined || data === '') {
+            return { ok: false, message: failText };
+        }
+        return { ok: true, message: String(data) };
+    }
+
+    function httpError(ret) {
+        if (!ret) return '連線失敗';
+        if (ret.status === 401 || ret.status === 403) return '權限不足或登入已逾時，請重新整理頁面';
+        if (ret.status === 404) return '找不到此功能（伺服器可能尚未更新）';
+        return '伺服器錯誤 (HTTP ' + ret.status + ')';
+    }
+
+    // 執行中狀態：按鈕顯示轉圈、避免重複按
+    $scope.busy = {};
+
+    function run(key, action, request, okText, failText, onOk) {
+        if ($scope.busy[key]) return;
+        $scope.busy[key] = true;
+        request()
             .then((ret) => {
-                if (ret.data === 'True') alert('Update succeed')
-                else alert('No data found')
-                $window.location.href = 'Home';
+                const r = parseResult(ret.data, okText, failText);
+                showResult(action, r.ok, r.message);
+                if (r.ok && onOk) onOk(ret.data);
             })
-            .catch((ret) => {
-                alert('Error');
+            .catch((ret) => showResult(action, false, httpError(ret)))
+            .finally(() => { $scope.busy[key] = false; });
+    }
+
+    // ======================================================================
+    // 匯入組織表 (Excel)
+    // ======================================================================
+    const input = document.getElementById('input');   // 沒有權限時頁面不會有這個欄位
+    if (input) {
+        input.addEventListener('change', function () {
+            const file = input.files && input.files[0];
+            if (!file) return;
+
+            if (typeof readXlsxFile !== 'function') {
+                showResult('匯入組織表', false, '讀取 Excel 的元件沒有載入，請重新整理頁面');
+                return;
+            }
+
+            $scope.$apply(() => { $scope.busy.org = true; });
+
+            readXlsxFile(file).then(function (rows) {
+                if (!rows || rows.length < 2 || rows[0][0] !== 'empno') {
+                    $scope.$apply(() => { $scope.busy.org = false; });
+                    showResult('匯入組織表', false, '檔案格式不正確：第一列第一欄標題必須是 empno，且至少要有一筆員工資料');
+                    input.value = '';
+                    return;
+                }
+
+                rows.shift();
+                const users = [];
+                const flag = (v) => v === 'Y';
+                const name = (v) => (v && v.length >= 2) ? v : '';
+
+                for (let row of rows) {
+                    if (row[0] === null || row[0] === undefined || row[0] === '') continue;   // 略過空白列
+                    users.push({
+                        empno: Number.isInteger(row[0]) ? row[0].toString() : row[0],
+                        group: name(row[9]),
+                        group_one: name(row[11]),
+                        group_two: name(row[13]),
+                        group_three: name(row[15]),
+                        group_four: name(row[17]),
+                        department_manager: flag(row[8]),
+                        group_manager: flag(row[10]),
+                        group_one_manager: flag(row[12]),
+                        group_two_manager: flag(row[14]),
+                        group_three_manager: flag(row[16]),
+                        group_four_manager: flag(row[18]),
+                        project_manager: flag(row[19]),
+                        assistant_project_manager: flag(row[20]),
+                        custom_duty: row[21] ? row[21] : ''
+                    });
+                }
+
+                $scope.$apply(() => { $scope.busy.org = false; });
+                run('org', '匯入組織表（' + file.name + '）',
+                    () => appService.InsertUserExtra({ usersJson: JSON.stringify(users) }),
+                    '已匯入組織表，共 ' + users.length + ' 位員工', '匯入組織表失敗或權限不足');
+                input.value = '';   // 同一個檔案可以再匯入一次
+            }).catch(function () {
+                $scope.$apply(() => { $scope.busy.org = false; });
+                showResult('匯入組織表', false, '無法讀取這個 Excel 檔，請確認是 .xlsx 格式');
+                input.value = '';
             });
+        });
+    }
+
+    // ======================================================================
+    // 上傳 KPI 檔
+    // ======================================================================
+    const kpiForm = document.getElementById('formKpiElem');   // 沒有權限時頁面不會有這個表單
+    if (kpiForm) {
+        kpiForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            if ($scope.busy.kpi) return;
+
+            const file = document.getElementById('kpifilepicker').files[0];
+            const year = (document.getElementById('kpiyear').value || '').trim();
+            if (!file) { showResult('上傳 KPI 檔', false, '請先選擇 KPI 檔'); return; }
+            if (!/^\d{4}$/.test(year)) { showResult('上傳 KPI 檔', false, '請輸入 4 位數的西元年份'); return; }
+
+            $scope.$apply(() => { $scope.busy.kpi = true; });
+            try {
+                // don't add '/' before MVC controller
+                const response = await fetch('GKpi/UploadKpiFile', {
+                    method: 'POST',
+                    body: new FormData(kpiForm),
+                    headers: { 'X-Requested-With': 'XMLHttpRequest' }
+                });
+                if (!response.ok) {
+                    showResult('上傳 KPI 檔', false, httpError(response));
+                } else {
+                    const data = await response.json().catch(() => null);
+                    const r = parseResult(data, year + ' 年 KPI 檔上傳完成', 'KPI 檔上傳失敗或權限不足');
+                    showResult('上傳 KPI 檔（' + file.name + '）', r.ok, r.message);
+                }
+            } catch (err) {
+                showResult('上傳 KPI 檔', false, '連線失敗：' + err.message);
+            } finally {
+                $scope.$apply(() => { $scope.busy.kpi = false; });
+            }
+        });
+    }
+
+    // ======================================================================
+    // 更新累積進度（把行事曆目前進度複製到「上月進度」）
+    // ======================================================================
+    $scope.UpdateAllPercentComplete = () => {
+        run('progress', '更新累積進度', () => appService.UpdateAllPercentComplete({}),
+            '已更新累積進度', '更新累積進度失敗或權限不足');
+    }
+
+    // ======================================================================
+    // One-time SQL
+    // ======================================================================
+    $scope.OneTimeSQL = (year) => {
+        run('sql', 'One-time SQL', () => appService.OneTimeSQL({ year: year }),
+            'One-time SQL 執行完成', 'One-time SQL 執行失敗或權限不足');
+    }
+
+    // ======================================================================
+    // 資料檢視 UserDB
+    // ======================================================================
+    $scope.ReviewUserDB = () => {
+        if ($scope.busy.userdb) return;
+        $scope.busy.userdb = true;
+        appService.ReviewUserDB({})
+            .then((ret) => {
+                if (Array.isArray(ret.data)) {
+                    $scope.userDB = ret.data;
+                    $scope.viewer = 'user';
+                    showResult('檢視 UserDB', true, '已載入 ' + ret.data.length + ' 筆員工資料');
+                } else {
+                    const r = parseResult(ret.data, '', '無法取得資料');
+                    showResult('檢視 UserDB', false, r.message);
+                }
+            })
+            .catch((ret) => showResult('檢視 UserDB', false, httpError(ret)))
+            .finally(() => { $scope.busy.userdb = false; });
+    }
+
+    // ======================================================================
+    // 其他舊功能（畫面上目前沒有按鈕，保留供需要時使用）
+    // ======================================================================
+    $scope.InsertProjectItem = () => {
+        run('projectItem', '匯入計畫項目', () => appService.InsertProjectItem({}), '已匯入計畫項目', '沒有資料或權限不足');
     }
 
     $scope.UpdateUser = () => {
-
-        appService.UpdateUser({})
-            .then((ret) => {
-                if (ret.data === 'True') alert('Update succeed')
-                else alert('No data found')
-                $window.location.href = 'Home';
-            })
-            .catch((ret) => {
-                alert('Error');
-            });
+        run('updateUser', '更新員工名單', () => appService.UpdateUser({}), '已更新員工名單', '沒有資料或權限不足');
     }
-
-    $scope.dada = [];
-
-    const input = document.getElementById('input')
-    input.addEventListener('change', function () {
-        readXlsxFile(input.files[0]).then(function (rows) {
-            // `rows` is an array of rows
-            // each row being an array of cells.
-
-            if (rows[0][0] !== 'empno') {
-                alert('Oops!')
-                return;
-            }
-                
-
-            rows.shift();
-
-            for (let row of rows) {
-
-                let newdata = {};
-
-                //empno
-                if (Number.isInteger(row[0])) row[0] = row[0].toString();
-                newdata.empno = row[0];
-
-                //group one two three
-                row[9] = (row[9] && row[9].length >= 2) ? row[9] : '';
-                newdata.group = row[9];
-
-                row[11] = (row[11] && row[11].length >= 2) ? row[11] : '';
-                newdata.group_one = row[11];
-
-                row[13] = (row[13] && row[13].length >= 2) ? row[13] : '';
-                newdata.group_two = row[13];
-
-                row[15] = (row[15] && row[15].length >= 2) ? row[15] : '';
-                newdata.group_three = row[15];
-
-                row[17] = (row[17] && row[17].length >= 2) ? row[17] : '';
-                newdata.group_four = row[17];
-
-                //manager
-                row[8] = (row[8] === 'Y') ? true : false;
-                newdata.department_manager = row[8];
-
-                row[10] = (row[10] === 'Y') ? true : false;
-                newdata.group_manager = row[10];
-
-                row[12] = (row[12] === 'Y') ? true : false;
-                newdata.group_one_manager = row[12];
-
-                row[14] = (row[14] === 'Y') ? true : false;
-                newdata.group_two_manager = row[14];
-
-                row[16] = (row[16] === 'Y') ? true : false;
-                newdata.group_three_manager = row[16];
-
-                row[18] = (row[18] === 'Y') ? true : false;
-                newdata.group_four_manager = row[18];
-
-                row[19] = (row[19] === 'Y') ? true : false;
-                newdata.project_manager = row[19];
-
-                row[20] = (row[20] === 'Y') ? true : false;
-                newdata.assistant_project_manager = row[20];
-
-                // new: custom_duty
-                row[21] = (row[21]) ? row[21] : '';
-                newdata.custom_duty = row[21];
-
-                $scope.dada.push(newdata);
-            }
-
-
-
-            appService.InsertUserExtra({ usersJson: JSON.stringify($scope.dada) })
-                .then((ret) => {
-                    if (ret.data === 'True') alert('Successfully updated')
-                    //else alert('No data found')
-                    $window.location.href = 'Home';
-                })
-                .catch((ret) => {
-                    alert('Error');
-                });
-
-            //appService.InsertUserExtra({ users: $scope.dada })
-            //    .then((ret) => {
-            //        if (ret.data === 'True') alert('Successfully updated')
-            //        //else alert('No data found')
-            //        $window.location.href = 'Home';
-            //    })
-            //    .catch((ret) => {
-            //        alert('Error');
-            //    });
-
-            //rows.forEach(function (item) {
-
-            //    addEmployee(item[3]);
-            //})
-
-        })
-    })
-
-    /*$scope.Employees = [];*/
-
-    //appService.GetAllEmployees({})
-    //    .then(function (ret) {
-    //        $scope.Employees = ret.data;
-    //    })
-    //    .catch(function (ret) {
-    //        alert('Error');
-    //    });
 
     $scope.CreateMonthlyRecord = (yymm) => {
-
-        appService.CreateMonthlyRecord({ yymm: yymm })
-            .then((ret) => {
-                if (ret.data === 'True') alert('Successfully created')
-                else alert('No data found')
-                $window.location.href = 'Home';
-            })
-            .catch((ret) => {
-                alert('Error');
-            });
-    }
-
-    $scope.UpdateAllPercentComplete = () => {
-
-        appService.UpdateAllPercentComplete({}).then((ret) => {
-
-            if (ret.data) {
-                console.log("succeed");
-            }
-
-        });
-    }
-
-    // 更新個人規劃簡報, 搬移簡報到最近的資料夾內, 並移除錯誤的資料夾(undefined)
-    $scope.UpdatePersonalPlan = () => {
-        appService.UpdatePersonalPlan({}).then((ret) => {
-            if (ret.data) {
-                console.log(ret.data);
-            }
-        });
+        run('monthly', '建立本月工作紀錄表', () => appService.CreateMonthlyRecord({ yymm: yymm }), '已建立', '沒有資料或權限不足');
     }
 
     $scope.InsertKpiModels = () => {
-
-        appService.InsertKpiModels({})
-            .then((ret) => {
-                console.log("succeed");
-            })
-            .catch((ret) => {
-                alert('Error');
-            });
+        run('kpiModels', '建立 KPI 模型', () => appService.InsertKpiModels({}), '已建立 KPI 模型', '建立失敗或權限不足');
     }
 
     $scope.DeleteKpiModels = (year) => {
-
-        appService.DeleteKpiModels({ year: year })
-            .then((ret) => {
-                console.log("succeed");
-            })
-            .catch((ret) => {
-                alert('Error');
-            });
+        run('delKpiModels', '刪除 ' + year + ' 年度 KPI', () => appService.DeleteKpiModels({ year: year }), '已刪除', '刪除失敗或權限不足');
     }
 
     $scope.DeleteSolitaryKpiModels = () => {
-
-        appService.DeleteSolitaryKpiModels({})
-            .then((ret) => {
-                console.log("succeed");
-            })
-            .catch((ret) => {
-                alert('Error');
-            });
+        run('delSolitary', '刪除孤立 KPI', () => appService.DeleteSolitaryKpiModels({}), '已刪除', '刪除失敗或權限不足');
     }
 
     // 更新通知 <-- 培文
     $scope.UpdateNotify = () => {
-        appService.UpdateNotify({}).then((ret) => {
-            if (ret.data && ret.data.message) {
-                alert(ret.data.message); // 非5、11月:「目前非考核月份」; 成功:「通知已更新」
-            }
-        });
+        run('notify', '更新通知', () => appService.UpdateNotify({}), '通知已更新', '更新通知失敗或權限不足');
     }
 
-    // 刪除通知Log檔 <-- 培文
-    $scope.DeleteNotifyLog = () => {
-        appService.DeleteNotifyLog({}).then((ret) => {
-            if (ret.data) {
-                console.log(ret.data);
-            }
-        });
-    }
-
-    // 檢視user.db
-    $scope.ReviewUserDB = () => {
-        appService.ReviewUserDB({})
-            .then((ret) => {
-                $scope.userDB = ret.data;
-            })
-            .catch((ret) => {
-                alert(ret.dada);
-            });
-    }
-
-    // 檢視profession.db
-    $scope.ReviewProfessionDB = () => {
-        appService.ReviewProfessionDB({})
-            .then((ret) => {
-                $scope.professionDB = ret.data;
-            })
-            .catch((ret) => {
-                alert(ret.dada);
-            });
-    }
-
-    //// 人才培訓資料庫 <-- 培文
-    //$scope.TalentUpdate = () => {
-    //    appService.TalentUpdate({ }).then((ret) => {
-    //        if (ret.data) {
-    //            console.log("succeed");
-    //        }
-    //    });
-    //}
-
-    // client to server
-    formKpiElem.onsubmit = async (e) => {
-        e.preventDefault();
-
-        // don't add '/' before MVC controller
-        let response = await fetch('GKpi/UploadKpiFile', {
-            method: 'POST',
-            body: new FormData(formKpiElem)
-        });
-
-        let result = await response.json();
-
-        alert(result);
+    // ======================================================================
+    // 資料庫重置（只有系統管理員看得到；長按確認後呼叫）
+    // ======================================================================
+    const resetApis = {
+        '自評表': () => appService.DeleteAssessemnt({}),
+        '核心專業': () => appService.DeleteProfession({}),
+        '行事曆': () => appService.DeleteGSchedule({}),
+        '升等規劃': () => appService.DeletePromotion({}),
+        '工作紀錄': () => appService.DeleteTasklog({}),
+        '我要抱抱': () => appService.DeleteForum({}),
+        'KPI': () => appService.DeleteKpi({}),
+        '群組規劃': () => appService.DeleteGroupPlan({}),
+        '個人規劃': () => appService.DeletePersonalPlan({}),
+        '人才資料庫': () => appService.DeleteTalent({}),
+        '拓展專業培養': () => appService.DeleteGEducation({}),
+        '票選活動': () => appService.DeleteBallot({})
     };
 
-    // Reset Database
     $scope.ResetDB = (dbname) => {
-        switch (dbname) {
-            case '自評表':
-                $scope.DeleteAssessemnt();
-                break;
-            case '核心專業':
-                $scope.DeleteProfession();
-                break;
-            case '行事曆':
-                $scope.DeleteGSchedule();
-                break;
-            case '升等規劃':
-                $scope.DeletePromotion();
-                break;
-            case '工作紀錄':
-                $scope.DeleteTasklog();
-                break;
-            case '我要抱抱':
-                $scope.DeleteForum();
-                break;
-            case 'KPI':
-                $scope.DeleteKpi();
-                break;
-            case '群組規劃':
-                $scope.DeleteGroupPlan();
-                break;
-            case '個人規劃':
-                $scope.DeletePersonalPlan();
-                break;
-            case '人才資料庫':
-                $scope.DeleteTalent();
-                break;
-            case '拓展專業培養':
-                $scope.DeleteGEducation();
-                break;
-            case '票選活動':
-                $scope.DeleteBallot();
-                break;
-            default:
-                console.log('Sorry');
-        }
+        const api = resetApis[dbname];
+        if (!api) { showResult('重置 ' + dbname, false, '沒有這個資料庫'); return; }
+        run('reset', '重置【' + dbname + '】', api, '已重置【' + dbname + '】', '重置失敗或權限不足');
     }
-
-
-    $scope.DeleteAssessemnt = () => {
-        appService.DeleteAssessemnt({})
-            .then((ret) => {
-                alert("Successfully deleted");
-            })
-            .catch((ret) => {
-                alert('Error');
-            });
-    }
-
-    $scope.DeleteProfession = () => {
-        appService.DeleteProfession({})
-            .then((ret) => {
-                alert("Successfully deleted");
-            })
-            .catch((ret) => {
-                alert('Error');
-            });
-    }
-
-
-    $scope.DeleteGSchedule = () => {
-        appService.DeleteGSchedule({})
-            .then((ret) => {
-                alert("Successfully deleted");
-            })
-            .catch((ret) => {
-                alert('Error');
-            });
-    }
-
-    $scope.DeletePromotion = () => {
-        appService.DeletePromotion({})
-            .then((ret) => {
-                alert("Successfully deleted");
-            })
-            .catch((ret) => {
-                alert('Error');
-            });
-    }
-
-    $scope.DeleteTasklog = () => {
-        appService.DeleteTasklog({})
-            .then((ret) => {
-                alert("Successfully deleted");
-            })
-            .catch((ret) => {
-                alert('Error');
-            });
-    }
-
-    $scope.DeleteForum = () => {
-        appService.DeleteForum({})
-            .then((ret) => {
-                alert("Successfully deleted");
-            })
-            .catch((ret) => {
-                alert('Error');
-            });
-    }
-
-    $scope.DeleteKpi = () => {
-        appService.DeleteKpi({})
-            .then((ret) => {
-                alert("Successfully deleted");
-            })
-            .catch((ret) => {
-                alert('Error');
-            });
-    }
-
-    $scope.DeleteGEducation = () => {
-        appService.DeleteGEducation({})
-            .then((ret) => {
-                alert("Successfully deleted");
-            })
-            .catch((ret) => {
-                alert('Error');
-            });
-    }
-
-    $scope.DeleteBallot = () => {
-        appService.DeleteBallot({})
-            .then((ret) => {
-                alert("Successfully deleted");
-            })
-            .catch((ret) => {
-                alert('Error');
-            });
-    }
-
-    // 刪除群組規劃
-    $scope.DeleteGroupPlan = () => {
-        appService.DeleteGroupPlan({})
-            .then((ret) => {
-                if (ret.data == true) alert("刪除成功");
-                else alert("刪除失敗");
-            })
-            .catch((ret) => {
-                alert('Error');
-            });
-    }
-
-    // 刪除個人規劃
-    $scope.DeletePersonalPlan = () => {
-        appService.DeletePersonalPlan({})
-            .then((ret) => {
-                if (ret.data == true) alert("刪除成功");
-                else alert("刪除失敗");
-            })
-            .catch((ret) => {
-                alert('Error');
-            });
-    }
-
-    // 刪除人才資料庫
-    $scope.DeleteTalent = () => {
-        appService.DeleteTalent({})
-            .then((ret) => {
-                if (ret.data == true) alert("刪除成功");
-                else alert("刪除失敗");
-            })
-            .catch((ret) => {
-                alert('Error');
-            });
-    }
-
-    $scope.OneTimeSQL = (year) => {
-
-        appService.OneTimeSQL({ year: year })
-            .then((ret) => {
-                if (ret.data)
-                    console.log("succeed");
-                else
-                    console.log("inner error");
-            })
-            .catch((ret) => {
-                alert('Error');
-            });
-    }
-
 
     // $scope.OneTimeSQL2 = () => {
 

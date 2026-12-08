@@ -89,14 +89,29 @@ namespace TEEmployee.Controllers
 
         // Upload file from client side to server 
         [HttpPost]
+        /// <summary>
+        /// 上傳 KPI 檔 (管理頁)。權限見 Permissions.CanUploadKpi；回傳 { ok, message }
+        /// </summary>
         public ActionResult UploadKpiFile(HttpPostedFileBase kpifiles, string year)
         {
-            var ret = _service.UploadKpiFile(kpifiles.InputStream, Session["empno"].ToString(), year);
+            if (!Permissions.CanUploadKpi(Session))
+                return Json(new { ok = false, message = "權限不足：您沒有上傳 KPI 檔的權限" });
+            if (kpifiles == null || kpifiles.ContentLength == 0)
+                return Json(new { ok = false, message = "請先選擇 KPI 檔" });
+            // 管理頁會送年份；KPI 填寫頁 (GKpi/Fillin) 不送年份，由 Service 決定年度 (與原本相同)
+            year = (year ?? "").Trim();
+            if (year.Length > 0 && !System.Text.RegularExpressions.Regex.IsMatch(year, @"^\d{4}$"))
+                return Json(new { ok = false, message = "請輸入 4 位數的西元年份，例如 " + DateTime.Now.Year });
 
-            //var jj = Json(ret);
-            var jj = Json((ret is null) ? "succeed" : "fail");
-
-            return jj;
+            try
+            {
+                _service.UploadKpiFile(kpifiles.InputStream, Session["empno"].ToString(), year);
+                return Json(new { ok = true, message = (year.Length > 0 ? year + " 年 " : "") + "KPI 檔上傳完成" });
+            }
+            catch (Exception ex)
+            {
+                return Json(new { ok = false, message = "KPI 檔上傳失敗：" + ex.Message });
+            }
         }
 
         [HttpPost]

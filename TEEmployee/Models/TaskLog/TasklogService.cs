@@ -314,7 +314,7 @@ namespace TEEmployee.Models.TaskLog
             //projectTasks = ret2.Where(x => x.empno == empno && x.yymm == yymm)
             //                .OrderBy(x => x.projno).ThenBy(x => x.id).ToList();
             projectTasks = ret2.Where(x => x.empno == empno && x.yymm == yymm)
-                            .OrderBy(x => x.projno).ThenBy(x => x.custom_order).ToList();
+                            .OrderBy(x => x.projno).ThenBy(x => x.custom_order).ThenBy(x => x.id).ToList();
 
             return new TasklogData() { ProjectItems = projectItems, ProjectTasks = projectTasks };
 
@@ -404,8 +404,9 @@ namespace TEEmployee.Models.TaskLog
             List<ProjectTask> projectTasks = new List<ProjectTask>();
 
             var ret2 = _projectTaskRepository.GetAll();
+            // 依使用者在填寫頁調整的順序(custom_order)顯示，與填寫頁一致；同順序時再依 id
             projectTasks = ret2.Where(x => x.empno == empno && x.yymm == yymm)
-                            .OrderBy(x => x.projno).ThenBy(x => x.id).ToList();
+                            .OrderBy(x => x.projno).ThenBy(x => x.custom_order).ThenBy(x => x.id).ToList();
 
             return new MultiTasklogData() { User = user.name, yymm = yymm, ProjectItems = projectItems, ProjectTasks = projectTasks };
         }

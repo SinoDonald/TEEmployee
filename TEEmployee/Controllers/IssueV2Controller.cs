@@ -141,12 +141,18 @@ namespace TEEmployee.Controllers
         }
 
         [HttpPost]
+        /// <summary>
+        /// One-time SQL (管理頁)：Project 資料表加 finished 欄位。權限見 Permissions.CanRunOneTimeSql；回傳 { ok, message }
+        /// </summary>
         public JsonResult AlterTableAddProjectFinishedColumn()
         {
-            if (!Permissions.IsAdmin(Session)) return Json(false); // 限系統管理員
+            if (!Permissions.CanRunOneTimeSql(Session))
+                return Json(new { ok = false, message = "權限不足：One-time SQL 限系統管理員與開發者" });
 
             var ret = _service.AlterTableAddProjectFinishedColumn();
-            return Json(ret);
+            return ret
+                ? Json(new { ok = true, message = "One-time SQL 執行完成：Project 資料表已新增 finished 欄位" })
+                : Json(new { ok = false, message = "One-time SQL 未執行：finished 欄位可能已經存在（已執行過）" });
         }
     }
 }
