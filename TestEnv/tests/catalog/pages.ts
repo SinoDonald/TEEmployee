@@ -110,6 +110,10 @@ export const PAGES: PageDef[] = [
   // 票選活動
   { module: '票選活動', name: '票選', path: '/Ballot' },
 
+  // 會議列管追蹤 (議題頁用不存在的會議 id：應顯示「找不到這個會議」而不是錯誤)
+  { module: '會議列管追蹤', name: '首頁', path: '/Meeting' },
+  { module: '會議列管追蹤', name: '議題頁 (找不到會議)', path: '/Meeting/Issues/999999' },
+
   // ---------- 舊版 / 不在選單中的頁面 ----------
   { module: '舊版', name: 'KPI 首頁 (GKpi/Index)', path: '/GKpi', legacy: true },
   { module: '舊版', name: 'KPI v1 首頁', path: '/Kpi', legacy: true },

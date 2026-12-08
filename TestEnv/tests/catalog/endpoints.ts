@@ -114,6 +114,14 @@ export const READ_ENDPOINTS: EndpointDef[] = [
   { url: 'Ballot/GetEvents' },
   { url: 'Ballot/GetAllEmployeeCandidates' },
   { url: 'Ballot/GetBallotByUserAndEvent', data: { event_name: '2025emp' } },
+
+  // 會議列管追蹤 (非成員的 GetMeeting 回傳 null，仍應 HTTP 200)
+  { url: 'Meeting/GetMe' },
+  { url: 'Meeting/GetUsers' },
+  { url: 'Meeting/GetMeetingSummaries' },
+  { url: 'Meeting/GetMyOpenIssues' },
+  { url: 'Meeting/GetMyMeetings', data: { includeArchived: true } },
+  { url: 'Meeting/GetMeeting', data: { id: 999999 } },
 ];
 
 /** 一般員工不應取得的資料 */
