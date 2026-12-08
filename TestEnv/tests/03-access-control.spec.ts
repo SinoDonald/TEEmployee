@@ -171,15 +171,6 @@ test.describe('權限｜管理員切換身分', () => {
 });
 
 test.describe('權限｜Web.config 名單', () => {
-  test('AdminPageUsers：可進入管理頁，但不能讀取全體員工資料', async () => {
-    const u = requireRole('adminPageUser');
-    const api = await apiAs(u.empno);
-    const page = await get(api, 'Home/Admin');
-    expect(page.status === 200 && /AdminCtrl/.test(page.text), 'AdminPageUsers 名單的人進不了管理頁').toBe(true);
-    expect(wasDenied(await post(api, 'Home/ReviewUserDB')), 'AdminPageUsers 不應能讀取全體員工資料').toBe(true);
-    await api.dispose();
-  });
-
   test('DbViewers (開發者)：可檢視 UserDB，但沒有其他管理員權限', async () => {
     const u = requireRole('dbViewer');
     const api = await apiAs(u.empno);

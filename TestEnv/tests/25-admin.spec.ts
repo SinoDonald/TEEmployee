@@ -4,7 +4,7 @@
  *       Admin           全部 (含資料庫重置)
  *       DbViewers 開發者 匯入組織表、上傳 KPI、更新累積進度、One-time SQL、資料檢視
  *       AdminOperators   匯入組織表、上傳 KPI
- *       AdminPageUsers   匯入組織表
+ *       (AdminPageUsers 已於 2026-12-08 移除，併入 AdminOperators)
  *   - 每個動作都顯示後端回傳的成功 / 失敗訊息 (右下角 + 本頁操作紀錄)
  *   - 已移除：下載 UserDB / ProfessionDB、檢視 ProfessionDB、更新個人規劃簡報、刪除通知 Log 檔
  *
@@ -32,11 +32,6 @@ function pickDbViewer(): { user: TestUser; admin: AdminOverride } | null {
   if (pure) return { user: pure, admin: '' };
   const u = loadRoles().users.find((x) => !!x.isDbViewer);
   return u ? { user: u, admin: '0' } : null;
-}
-
-/** 可進管理頁、但不能檢視資料的人 (在 AdminPageUsers、不在 DbViewers、不是 Admin) */
-function pickAdminPageOnly(): TestUser | null {
-  return getRole('adminPageUser') || loadRoles().users.find((x) => !!x.isAdminPageUser && !x.isAdmin && !x.isDbViewer) || null;
 }
 
 /** 開啟「資料檢視」UserDB 表格，回傳表格 locator */
@@ -293,31 +288,6 @@ test.describe('管理頁 Admin｜DbViewers (開發者，不是 Admin)', () => {
     const who2 = await (await context.request.get('/DevTools/WhoAmI')).json();
     expect(who2.Admin, 'DbViewers 不應因此取得管理員身分').toBeFalsy();
     await context.close();
-  });
-});
-
-test.describe('管理頁 Admin｜只在 AdminPageUsers (不是 Admin、不是 DbViewers)', () => {
-  test('可進管理頁，只看得到「匯入組織表」，API 也拿不到資料', async ({ browser }) => {
-    const u = pickAdminPageOnly();
-    test.skip(!u, '目前沒有「只在 AdminPageUsers」的人 (開發機 7291、7596 同時也是 DbViewers)，略過');
-
-    const context = await browser.newContext();
-    const { page, monitor } = await openAdmin(context, u!);
-    await openAndCheck(page, monitor, '/Home/Admin', '[AdminPageUsers] 管理頁');
-    await expect(page.locator('#btnReviewUserDB')).toHaveCount(0);
-    await expect(page.locator('#orgDrop'), 'AdminPageUsers 應看得到匯入組織表').toBeVisible();
-    for (const sel of ['#formKpiElem', '.adm-danger', '#exampleModal']) {
-      await expect(page.locator(sel), `AdminPageUsers 不應看到 ${sel}`).toHaveCount(0);
-    }
-    await expect(page.locator('.adm-tile', { hasText: '更新累積進度' })).toHaveCount(0);
-    await expect(page.locator('.adm-tile', { hasText: 'One-time SQL' })).toHaveCount(0);
-    await context.close();
-
-    const api = await apiAs(u!.empno);
-    const r = await api.post('Home/ReviewUserDB', { data: {} });
-    const j = await r.json().catch(() => null);
-    expect(Array.isArray(j) ? j.length : 0, 'AdminPageUsers 不應拿到 UserDB 資料').toBe(0);
-    await api.dispose();
   });
 });
 

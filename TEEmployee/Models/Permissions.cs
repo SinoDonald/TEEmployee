@@ -11,20 +11,20 @@ namespace TEEmployee.Models
     ///
     /// 名單都放在 Web.config &lt;appSettings&gt;，換人時只要改 Web.config，不必改程式：
     ///   Admin          系統管理員 (清空資料庫、管理頁所有功能、切換身分…)
-    ///   AdminPageUsers 可進入管理頁、匯入組織表的非管理員 (例：6846、7291、7596)
     ///   FacilityManagers 公用裝置管理員 (新增 / 移除裝置、修改 Teams 密碼、代改他人預約)
     ///   ForumAdmin     我要抱抱管理者 (可刪除貼文 / 回文)
     ///   WishHandler    許願池處理人 (可修改需求狀態)
     ///   DbViewers      開發者名單 (7291、7596)：管理頁的匯入組織表、上傳 KPI、更新累積進度、One-time SQL、資料檢視
     ///                  (不含清空資料庫、切換身分等管理員權限)
-    ///   AdminOperators 管理頁操作者 (6846)：只能匯入組織表、上傳 KPI
-    ///   ※ DbViewers、AdminOperators 只寫在下方 Defaults，正式機 Web.config 不需要加；若 Web.config 有設定則以 Web.config 為準
+    ///   AdminOperators 管理頁操作者 (6846)：只能進入管理頁、匯入組織表、上傳 KPI
+    ///   ※ AdminPageUsers 已於 2026-12-08 移除 (功能完全包含在 AdminOperators 內)，Web.config 不再使用
+    ///   ※ 下方 Defaults 與 Web.config 保持相同內容 (Admin 除外，Admin 只看 Web.config)；若 Web.config 有設定則以 Web.config 為準
     ///
     /// 管理頁各功能權限 (後端 API 與畫面按鈕用同一個判斷)：
-    ///   功能              Admin  DbViewers(開發者)  AdminOperators  AdminPageUsers
-    ///   進入管理頁          ✓        ✓                 ✓               ✓
-    ///   匯入組織表          ✓        ✓                 ✓               ✓
-    ///   上傳 KPI 檔         ✓        ✓                 ✓               (API 另外允許主管：KPI 填寫頁也有上傳)
+    ///   功能              Admin  DbViewers(開發者)  AdminOperators
+    ///   進入管理頁          ✓        ✓                 ✓
+    ///   匯入組織表          ✓        ✓                 ✓
+    ///   上傳 KPI 檔         ✓        ✓                 ✓      (API 另外允許主管：KPI 填寫頁也有上傳)
     ///   更新累積進度        ✓        ✓
     ///   One-time SQL        ✓        ✓
     ///   資料檢視 UserDB     ✓        ✓
@@ -38,8 +38,7 @@ namespace TEEmployee.Models
         private static readonly Dictionary<string, string> Defaults = new Dictionary<string, string>
         {
             { "Admin", "" },
-            { "AdminPageUsers", "6846,7291,7596" },
-            { "FacilityManagers", "7291,7596" },
+            { "FacilityManagers", "7291,7596,5023" },
             { "ForumAdmin", "7291" },
             { "WishHandler", "8477" },
             { "DbViewers", "7291,7596" },
@@ -121,10 +120,10 @@ namespace TEEmployee.Models
             return InList("AdminOperators", CurrentEmpno(session));
         }
 
-        /// <summary>可進入管理頁 (Home/Admin)：管理員、AdminPageUsers、開發者、管理頁操作者</summary>
+        /// <summary>可進入管理頁 (Home/Admin)：管理員、開發者、管理頁操作者</summary>
         public static bool CanUseAdminPage(HttpSessionStateBase session)
         {
-            return IsAdmin(session) || InList("AdminPageUsers", CurrentEmpno(session)) || IsDeveloper(session) || IsAdminOperator(session);
+            return IsAdmin(session) || IsDeveloper(session) || IsAdminOperator(session);
         }
 
         /// <summary>匯入組織表：與可進入管理頁相同</summary>

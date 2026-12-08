@@ -297,7 +297,7 @@
             </div>
 
             @*@if (Session["Admin"] is object)*@
-            @if (Permissions.CanUseAdminPage(Session)) // 管理員 + Web.config AdminPageUsers (以婕匯入組織表)
+            @if (Permissions.CanUseAdminPage(Session)) // 管理員 + 開發者 (DbViewers) + 管理頁操作者 (AdminOperators，以婕)
             {
                 <div class="col-lg-4 col-sm-6">
                     <a class="portfolio-box" href="@Url.Action("Admin")">

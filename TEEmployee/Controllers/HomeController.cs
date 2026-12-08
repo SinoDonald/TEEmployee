@@ -45,7 +45,7 @@ namespace TEEmployee.Controllers
         /// <returns></returns>
         public ActionResult Admin()
         {
-            // 只有管理員與 AdminPageUsers 名單可進入 (首頁連結的顯示條件相同)
+            // 只有管理員、開發者 (DbViewers)、管理頁操作者 (AdminOperators) 可進入 (首頁連結的顯示條件相同)
             if (!Permissions.CanUseAdminPage(Session))
                 return RedirectToAction("Index");
 

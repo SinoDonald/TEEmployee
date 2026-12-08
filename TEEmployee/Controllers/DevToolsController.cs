@@ -94,7 +94,6 @@ namespace TEEmployee.Controllers
                 isForumAdmin = Permissions.IsAdminEmpno(u.empno) || Permissions.InList("ForumAdmin", u.empno),
                 isTalentEditor = u.department_manager,   // 保留舊欄位名稱 (TestEnv 用)；人才培育儲存權限已改為部門主管
                 isWishHandler = Permissions.InList("WishHandler", u.empno),
-                isAdminPageUser = Permissions.InList("AdminPageUsers", u.empno),
                 isFacilityManager = Permissions.InList("FacilityManagers", u.empno),
                 isDbViewer = Permissions.InList("DbViewers", u.empno),
                 isAdminOperator = Permissions.InList("AdminOperators", u.empno),
@@ -174,7 +173,6 @@ namespace TEEmployee.Controllers
             if (u.group_one_manager || u.group_two_manager || u.group_three_manager || u.group_four_manager) tags.Add("小組主管");
             if (u.project_manager) tags.Add("計畫經理");
             if (Permissions.InList("WishHandler", u.empno)) tags.Add("許願池處理人");
-            if (Permissions.InList("AdminPageUsers", u.empno)) tags.Add("管理頁使用者");
             if (Permissions.InList("FacilityManagers", u.empno)) tags.Add("公用裝置管理員");
             if (Permissions.InList("DbViewers", u.empno)) tags.Add("開發者");
             if (Permissions.InList("AdminOperators", u.empno)) tags.Add("管理頁操作者");
