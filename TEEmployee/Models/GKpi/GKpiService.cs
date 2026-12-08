@@ -207,9 +207,9 @@ namespace TEEmployee.Models.GKpi
         /// 取得個人年度KPI項目
         /// </summary>
         /// <param name="empno">員工編號</param>
-        /// <param name="int">年度</param>
+        /// <param name="year">年度</param>
         /// <returns>個人年度KPI項目列舉</returns>
-        public List<KpiModel> GetEmployeeKpiModelsByRole(string empno, int year)
+        public List<KpiModel> GetEmployeeKpiModels(string empno, int year)
         {
             var ret = new List<KpiModel>();
             var kpiModels = _kpiRepository.GetAllKpiModels(year);
@@ -226,12 +226,23 @@ namespace TEEmployee.Models.GKpi
                 kpi.items = kpi.items.OrderBy(x => x.id).ToList();
             }
 
-            // Filter by group again in case employee change their group in the same year
-            List<string> grouplist = new List<string> { user.group, user.group_one, user.group_two, user.group_three, user.group_four };
-            grouplist.RemoveAll(x => string.IsNullOrEmpty(x));
-            ret = ret.Where(x => grouplist.Contains(x.group_name)).ToList();
+            // 2026-12-08: Group filter disabled.
+            // The employee now sees ALL of his/her KPIs of the year, including KPIs under a group he/she left.
+            // A renamed group is treated as a new group (old name and new name both appear in the group dropdown).
+            // Previous design: only show KPIs of the employee's current groups (group, group_one ~ group_four),
+            // which hid KPIs of a former group or a renamed group, also in past years.
+            // To restore the previous design, uncomment the 4 lines below.
+            //// Filter by group again in case employee change their group in the same year
+            //List<string> grouplist = new List<string> { user.group, user.group_one, user.group_two, user.group_three, user.group_four };
+            //grouplist.RemoveAll(x => string.IsNullOrEmpty(x));
+            //ret = ret.Where(x => grouplist.Contains(x.group_name)).ToList();
 
-            return ret.Distinct().OrderBy(x => x.empno).ToList();
+            // Current groups first, so Fillin opens on the employee's current group by default;
+            // KPIs of former/renamed groups follow (oldest first)
+            List<string> currentGroups = new List<string> { user.group, user.group_one, user.group_two, user.group_three, user.group_four };
+            currentGroups.RemoveAll(x => string.IsNullOrEmpty(x));
+
+            return ret.OrderBy(x => currentGroups.Contains(x.group_name) ? 0 : 1).ThenBy(x => x.id).ToList();
         }
 
         /// <summary>
