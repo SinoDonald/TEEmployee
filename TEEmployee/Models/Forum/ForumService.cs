@@ -157,6 +157,12 @@ namespace TEEmployee.Models.Forum
             if (post == null) return (null, new List<Reply>());   // 貼文不存在 (例如已被刪除)
             List<Reply> replies = _forumRepository.GetReplies(id);
 
+            // 回文排序：最新的回覆在最上面 (作者的貼文本身另外固定顯示在最上方)
+            replies = replies
+                .OrderByDescending(x => ParseForumDate(x.replyDate))
+                .ThenByDescending(x => x.id)
+                .ToList();
+
             var users = _userRepository.GetAll();
             post.name = NameOf(users, post.empno);
             replies.ForEach(x => x.name = NameOf(users, x.empno));
